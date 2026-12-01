@@ -1,12 +1,25 @@
 <resources>
     <string name="app_name">Horizon</string>
     <string name="subtitle">Minecraft, rewritten in Rust</string>
-    <string name="resource_instructions">Import a ZIP of your prepared Horizon 26.3 resource folder. The game files are not included; prepare them from your own Minecraft installation on desktop, then ZIP the folder contents so horizon-resources.json is at the archive root.</string>
+    <string name="resource_instructions">Import a ZIP of your prepared Horizon 26.3 resource folder. The game files are not included; prepare them from your own Minecraft installation on desktop, then ZIP the folder contents so horizon-resources.json is at the archive root. You can also select your client JAR as source input, but Android cannot convert Java bytecode into Rust; the Rust resource preparer still needs its desktop Java exporters.</string>
     <string name="import_resources">Choose prepared files</string>
+    <string name="select_minecraft_jar">Select Minecraft .jar</string>
+    <string name="jar_source_status">JAR source: %1$s. It is stored for preparation and does not replace the prepared resource ZIP.</string>
+    <string name="jar_selected">selected</string>
+    <string name="jar_not_selected">not selected</string>
+    <string name="importing_jar">Checking and saving selected JAR…</string>
+    <string name="jar_imported">JAR source saved. Prepare Horizon resources on desktop, then import the prepared ZIP.</string>
     <string name="resources_ready">Prepared game files are ready.</string>
     <string name="resources_missing">Import prepared game files to enable Play.</string>
     <string name="importing">Importing prepared files…</string>
     <string name="import_failed">Could not open that archive.</string>
     <string name="import_error">Import failed: %1$s</string>
     <string name="play">Play</string>
+    <string name="offline_name_label">Offline Minecraft name</string>
+    <string name="offline_name_hint">Player</string>
+    <string name="offline_name_invalid">Use 1–16 letters, numbers, or underscores.</string>
+    <string name="loading_title">Starting Horizon</string>
+    <string name="loading_progress">Checking game files: %1$d%%</string>
+    <string name="network_speed">Internet receive speed: %1$s</string>
+    <string name="launch_error">Could not save your player name: %1$s</string>
 </resources>
