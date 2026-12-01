@@ -124,8 +124,8 @@ Rust, Git, Python 3.10 or newer, and JDK 25 installed.
    cd Horizon-Offline-Launcher-Mobile
    ```
 
-2. Run the preparer. Replace `YOUR_WINDOWS_NAME` with your Windows account folder name if
-   Minecraft is not installed in the default location:
+2. Run the preparer. The command uses the current Windows account's default Minecraft folder. If
+   Minecraft is installed elsewhere, replace the `--minecraft-dir` path with that folder:
 
    ```powershell
    cargo run --release -p horizon-prepare --bin horizon-prepare -- --prepare --complete `
