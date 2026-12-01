@@ -111,7 +111,10 @@ crates. Download `horizon-android-apk-<commit>` from the workflow run's **Artifa
 The first launch needs a prepared Horizon 26.3 resources ZIP made from your own Minecraft
 installation; the APK does not contain Minecraft files. The Play screen checks the imported files
 and reports the app's current receive rate before opening the Rust client. The offline player name
-is saved on the device. Microsoft sign-in is not part of this app.
+is saved on the device. **Select Minecraft .jar** copies and validates a JAR as source input, but it
+does not convert Java bytecode into Rust or replace the prepared resources ZIP. The current Rust
+resource preparation pipeline uses desktop Java exporters, which are not available in the Android
+app. Microsoft sign-in is not part of this app.
 
 Windows (needs [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++"):
 
