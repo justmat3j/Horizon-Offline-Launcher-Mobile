@@ -441,9 +441,9 @@ impl Launcher {
                     }
                     (None, PlayPress::Nothing) => main.opacity(0.5).cursor_default(),
                 };
-                base.bg(accent)
-                    .text_color(on_accent)
-                    .hover(|s| s.opacity(0.92))
+                base.bg(gpui::rgb(0x8b5cf6))
+                    .text_color(gpui::white())
+                    .hover(|s| s.bg(gpui::rgb(0x7c3aed)))
                     .child(main)
             }
         };

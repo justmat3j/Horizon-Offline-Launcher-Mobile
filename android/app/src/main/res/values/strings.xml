@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">Horizon</string>
+    <string name="subtitle">Minecraft, rewritten in Rust</string>
+    <string name="resource_instructions">Import a ZIP of your prepared Horizon 26.3 resource folder. The game files are not included; prepare them from your own Minecraft installation on desktop, then ZIP the folder contents so horizon-resources.json is at the archive root.</string>
+    <string name="import_resources">Choose prepared files</string>
+    <string name="resources_ready">Prepared game files are ready.</string>
+    <string name="resources_missing">Import prepared game files to enable Play.</string>
+    <string name="importing">Importing prepared files…</string>
+    <string name="import_failed">Could not open that archive.</string>
+    <string name="import_error">Import failed: %1$s</string>
+    <string name="play">Play</string>
+</resources>

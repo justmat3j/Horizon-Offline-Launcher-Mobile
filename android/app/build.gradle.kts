@@ -1,0 +1,17 @@
+plugins {
+    id("com.android.application")
+}
+
+android {
+    namespace = "dev.horizon.mobile"
+    compileSdk = 35
+    ndkVersion = "27.2.12479018"
+
+    defaultConfig {
+        applicationId = "dev.horizon.mobile"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "1.0"
+    }
+}

@@ -1701,6 +1701,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-mobile-native"
+version = "0.1.0"
+dependencies = [
+ "android-activity",
+ "horizon-client",
+]
+
+[[package]]
 name = "horizon-mod-api-gen"
 version = "0.1.0"
 dependencies = [
