@@ -2754,6 +2754,10 @@ struct Game<'a> {
     /// An agent moved the mouse (`mouse-move`) since the pointer was last
     /// grabbed or released: its motion turns the view like a grabbed pointer.
     agent_pointer: bool,
+    /// A right-side touchscreen drag turns the view on Android.
+    mobile_look: bool,
+    mobile_touch_x: f64,
+    mobile_touch_y: f64,
     /// `Options.smoothCamera` (cinematic camera), not persisted.
     smooth_camera: bool,
     /// Sneak, sprint, attack and use as ToggleKeyMappings.
@@ -17176,6 +17180,79 @@ impl Game<'_> {
         if !ours {
             return;
         }
+        // Android exposes finger input as Touch rather than mouse events. Map
+        // taps to the existing mouse path so menus and inventory screens work
+        // without a pointer, and use right-side drags for camera look.
+        if let WindowEvent::Touch {
+            device_id,
+            phase,
+            location,
+            ..
+        } = &event
+        {
+            let size = self.window.as_ref().map(|w| w.inner_size()).unwrap_or_default();
+            let look_touch = self.screen == Screen::Playing
+                && self.title.is_none()
+                && !self.screen_over_playing()
+                && (location.x >= f64::from(size.width) * 0.5
+                    || (*phase != winit::event::TouchPhase::Started && self.mobile_look));
+            if look_touch {
+                match phase {
+                    winit::event::TouchPhase::Started => {
+                        self.mobile_look = true;
+                        self.mobile_touch_x = location.x;
+                        self.mobile_touch_y = location.y;
+                        self.mouse.set_ignore_first_move();
+                    }
+                    winit::event::TouchPhase::Moved if self.mobile_look => {
+                        self.mouse.add_motion(
+                            location.x - self.mobile_touch_x,
+                            location.y - self.mobile_touch_y,
+                        );
+                        self.mobile_touch_x = location.x;
+                        self.mobile_touch_y = location.y;
+                        self.apply_mouse_look();
+                    }
+                    winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
+                        self.mobile_look = false;
+                    }
+                    _ => {}
+                }
+            }
+            if !look_touch {
+                self.handle_window_event(
+                    event_loop,
+                    id,
+                    WindowEvent::CursorMoved {
+                        device_id: *device_id,
+                        position: *location,
+                    },
+                    origin,
+                );
+            }
+            if matches!(
+                phase,
+                winit::event::TouchPhase::Started
+                    | winit::event::TouchPhase::Ended
+                    | winit::event::TouchPhase::Cancelled
+            ) {
+                self.handle_window_event(
+                    event_loop,
+                    id,
+                    WindowEvent::MouseInput {
+                        device_id: *device_id,
+                        state: if *phase == winit::event::TouchPhase::Started {
+                            ElementState::Pressed
+                        } else {
+                            ElementState::Released
+                        },
+                        button: MouseButton::Left,
+                    },
+                    origin,
+                );
+            }
+            return;
+        }
         follow_keymap(&mut event);
         // MacosUtil.setCtrlClickEmulatesRightClick: Control + left click is a right click.
         if let WindowEvent::MouseInput { state, button, .. } = &mut event
@@ -18999,6 +19076,9 @@ impl<'a> Game<'a> {
             video_modes: Default::default(),
             mouse: MouseLook::default(),
             agent_pointer: false,
+            mobile_look: false,
+            mobile_touch_x: 0.0,
+            mobile_touch_y: 0.0,
             smooth_camera: false,
             toggles: Default::default(),
             was_playing: false,
