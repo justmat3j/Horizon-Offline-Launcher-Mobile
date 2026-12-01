@@ -148,6 +148,29 @@ Rust, Git, Python 3.10 or newer, and JDK 25 installed.
    files**, select that ZIP, and wait for the import to finish. Play becomes available when the
    import succeeds.
 
+#### Prepare the game files on Linux
+
+Install Rust, Git, Python 3.10 or newer, JDK 25, and the `zip` utility. Install and start Minecraft
+Java Edition 26.3 once in your launcher first. On most Linux systems the Minecraft directory is
+`~/.minecraft`; for Prism or another launcher, use that install's game directory instead.
+
+```sh
+git clone https://github.com/justmat3j/Horizon-Offline-Launcher-Mobile.git
+cd Horizon-Offline-Launcher-Mobile
+cargo run --release -p horizon-prepare --bin horizon-prepare -- --prepare --complete \
+  --minecraft-dir "$HOME/.minecraft"
+```
+
+`--complete` also copies game sounds. Preparation can take a while and needs an internet connection.
+When it finishes, ZIP the folder *contents* so `horizon-resources.json` is at the archive root:
+
+```sh
+(cd .local/horizon-client/26.3 && zip -r "$HOME/horizon-resources.zip" .)
+```
+
+Transfer `~/horizon-resources.zip` to your Android device. In Horizon, tap **Choose prepared files**,
+select the ZIP, and wait for the import to finish; Play becomes available after a successful import.
+
 The offline player name is saved on the device. The JAR picker validates and stores the selected
 archive, but Java bytecode cannot be mechanically converted into Rust. The Rust resource preparer
 uses desktop Java exporters, which are not available in the Android app. Microsoft sign-in is not
