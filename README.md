@@ -103,6 +103,16 @@ Your offline name is changed with the player button at the top right; its skin i
 
 ## Building from source
 
+### Android
+
+The Android project builds an arm64 APK with the Rust client in `android/`. Run the
+`Android APK` workflow manually, or open a pull request that changes the Android app or Rust
+crates. Download `horizon-android-apk-<commit>` from the workflow run's **Artifacts** section.
+The first launch needs a prepared Horizon 26.3 resources ZIP made from your own Minecraft
+installation; the APK does not contain Minecraft files. The Play screen checks the imported files
+and reports the app's current receive rate before opening the Rust client. The offline player name
+is saved on the device. Microsoft sign-in is not part of this app.
+
 Windows (needs [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++"):
 
 ```powershell
