@@ -164,6 +164,9 @@ cargo run --release -p horizon-prepare --bin horizon-prepare -- --prepare --comp
 `--complete` also copies game sounds. Preparation can take a while and needs an internet connection.
 When it finishes, ZIP the folder *contents* so `horizon-resources.json` is at the archive root:
 
+No separate server JAR is needed: if you have not supplied one, the preparer uses the verified
+26.3 client JAR for the server-side data export too.
+
 ```sh
 (cd .local/horizon-client/26.3 && zip -r "$HOME/horizon-resources.zip" .)
 ```
