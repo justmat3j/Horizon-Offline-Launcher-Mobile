@@ -97,9 +97,11 @@ impl Game<'_> {
 fn buttons(width: f32, height: f32) -> [Button; 11] {
     let size = 38.0;
     let dpad_left = 14.0;
-    let dpad_top = height - 122.0;
+    // Keep the bottom row clear of Android's gesture edge.
+    let dpad_top = height - 136.0;
     let right = width - size - 14.0;
     let left_of_right = right - size - 8.0;
+    let top_start = (width - (size * 3.0 + 8.0 * 2.0)) / 2.0;
     [
         Button {
             input: Input::Key(KeyCode::KeyW),
@@ -116,11 +118,11 @@ fn buttons(width: f32, height: f32) -> [Button; 11] {
             label: "A",
         },
         Button {
-            input: Input::Key(KeyCode::KeyS),
+            input: Input::Key(KeyCode::ShiftLeft),
             x: dpad_left + size + 8.0,
             y: dpad_top + size + 8.0,
             size,
-            label: "S",
+            label: "CROUCH",
         },
         Button {
             input: Input::Key(KeyCode::KeyD),
@@ -130,11 +132,11 @@ fn buttons(width: f32, height: f32) -> [Button; 11] {
             label: "D",
         },
         Button {
-            input: Input::Key(KeyCode::ControlLeft),
+            input: Input::Key(KeyCode::KeyS),
             x: dpad_left + size + 8.0,
             y: dpad_top + (size + 8.0) * 2.0,
             size,
-            label: "RUN",
+            label: "S",
         },
         Button {
             input: Input::Mouse(MouseButton::Left),
@@ -151,20 +153,6 @@ fn buttons(width: f32, height: f32) -> [Button; 11] {
             label: "USE",
         },
         Button {
-            input: Input::Key(KeyCode::Space),
-            x: right,
-            y: height - 150.0,
-            size,
-            label: "JUMP",
-        },
-        Button {
-            input: Input::Key(KeyCode::ShiftLeft),
-            x: left_of_right,
-            y: height - 150.0,
-            size,
-            label: "SNEAK",
-        },
-        Button {
             input: Input::Key(KeyCode::KeyE),
             x: width - size - 14.0,
             y: 14.0,
@@ -173,10 +161,24 @@ fn buttons(width: f32, height: f32) -> [Button; 11] {
         },
         Button {
             input: Input::Key(KeyCode::Escape),
-            x: width - (size + 8.0) * 2.0 - 14.0,
+            x: top_start,
             y: 14.0,
             size,
             label: "MENU",
+        },
+        Button {
+            input: Input::Key(KeyCode::F3),
+            x: top_start + size + 8.0,
+            y: 14.0,
+            size,
+            label: "F3",
+        },
+        Button {
+            input: Input::Key(KeyCode::F5),
+            x: top_start + (size + 8.0) * 2.0,
+            y: 14.0,
+            size,
+            label: "F5",
         },
     ]
 }
