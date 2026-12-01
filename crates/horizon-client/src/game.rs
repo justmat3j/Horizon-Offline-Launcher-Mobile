@@ -17183,13 +17183,10 @@ impl Game<'_> {
         // Android exposes finger input as Touch rather than mouse events. Map
         // taps to the existing mouse path so menus and inventory screens work
         // without a pointer, and use right-side drags for camera look.
-        if let WindowEvent::Touch {
-            device_id,
-            phase,
-            location,
-            ..
-        } = &event
-        {
+        if let WindowEvent::Touch(touch) = &event {
+            let device_id = &touch.device_id;
+            let phase = &touch.phase;
+            let location = &touch.location;
             let size = self.window.as_ref().map(|w| w.inner_size()).unwrap_or_default();
             let look_touch = self.screen == Screen::Playing
                 && self.title.is_none()
