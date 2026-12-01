@@ -2,6 +2,7 @@ package dev.horizon.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.net.Uri;
 import android.net.TrafficStats;
@@ -11,6 +12,7 @@ import android.os.Looper;
 import android.os.Process;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.provider.OpenableColumns;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -29,13 +31,16 @@ import java.util.zip.ZipInputStream;
 
 public final class MainActivity extends Activity {
     private static final int PICK_RESOURCES = 1;
+    private static final int PICK_MINECRAFT_JAR = 2;
     private static final long MAX_UNCOMPRESSED_BYTES = 8L * 1024 * 1024 * 1024;
+    private static final long MAX_JAR_BYTES = 1024L * 1024 * 1024;
     private static final int PURPLE = Color.rgb(139, 92, 246);
     private static final int DEEP_PURPLE = Color.rgb(124, 58, 237);
     private static final Pattern VALID_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private TextView status;
+    private TextView jarSourceStatus;
     private Button play;
     private EditText playerName;
 
@@ -112,6 +117,24 @@ public final class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
         importParams.topMargin = dp(24);
         content.addView(importButton, importParams);
+
+        Button jarButton = new Button(this);
+        jarButton.setText(R.string.select_minecraft_jar);
+        jarButton.setTextColor(foreground);
+        jarButton.setOnClickListener(v -> chooseMinecraftJar());
+        LinearLayout.LayoutParams jarParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+        jarParams.topMargin = dp(8);
+        content.addView(jarButton, jarParams);
+
+        jarSourceStatus = new TextView(this);
+        jarSourceStatus.setTextColor(Color.rgb(203, 199, 216));
+        jarSourceStatus.setTextSize(12);
+        jarSourceStatus.setGravity(Gravity.CENTER);
+        updateJarSourceStatus();
+        LinearLayout.LayoutParams jarStatusParams = matchWrap();
+        jarStatusParams.topMargin = dp(4);
+        content.addView(jarSourceStatus, jarStatusParams);
 
         status = new TextView(this);
         status.setTextColor(Color.rgb(196, 181, 253));
@@ -257,15 +280,42 @@ public final class MainActivity extends Activity {
         startActivityForResult(pick, PICK_RESOURCES);
     }
 
+    private void chooseMinecraftJar() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("application/java-archive");
+        pick.putExtra(Intent.EXTRA_MIME_TYPES, new String[] {
+                "application/java-archive", "application/zip", "application/octet-stream"
+        });
+        startActivityForResult(pick, PICK_MINECRAFT_JAR);
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode != PICK_RESOURCES || resultCode != RESULT_OK || data == null) {
+        if ((requestCode != PICK_RESOURCES && requestCode != PICK_MINECRAFT_JAR)
+                || resultCode != RESULT_OK || data == null) {
             return;
         }
         Uri archive = data.getData();
         if (archive == null) {
             status.setText(R.string.import_failed);
+            return;
+        }
+        if (requestCode == PICK_MINECRAFT_JAR) {
+            status.setText(R.string.importing_jar);
+            new Thread(() -> {
+                try {
+                    importMinecraftJar(archive);
+                    runOnUiThread(() -> {
+                        updateJarSourceStatus();
+                        status.setText(R.string.jar_imported);
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> status.setText(getString(R.string.import_error,
+                            error.getMessage())));
+                }
+            }, "horizon-jar-import").start();
             return;
         }
         status.setText(R.string.importing);
@@ -283,6 +333,70 @@ public final class MainActivity extends Activity {
                 });
             }
         }, "horizon-resource-import").start();
+    }
+
+    private void importMinecraftJar(Uri uri) throws Exception {
+        String displayName = displayName(uri);
+        if (!displayName.toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) {
+            throw new java.io.IOException("select a file whose name ends in .jar");
+        }
+        File parent = new File(getFilesDir(), ".local/horizon-client/source");
+        if (!parent.isDirectory() && !parent.mkdirs()) {
+            throw new java.io.IOException("could not create the source folder");
+        }
+        File temporary = new File(parent, "client.jar.importing");
+        File destination = new File(parent, "client.jar");
+        File backup = new File(parent, "client.jar.previous");
+        try {
+            InputStream source = getContentResolver().openInputStream(uri);
+            if (source == null) {
+                throw new java.io.IOException("the selected JAR could not be opened");
+            }
+            long copied = 0;
+            try (InputStream input = source; FileOutputStream output = new FileOutputStream(temporary)) {
+                byte[] buffer = new byte[32 * 1024];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    copied += count;
+                    if (copied > MAX_JAR_BYTES) {
+                        throw new java.io.IOException("the JAR exceeds the 1 GiB import limit");
+                    }
+                    output.write(buffer, 0, count);
+                }
+            }
+            try (java.util.jar.JarFile jar = new java.util.jar.JarFile(temporary)) {
+                if (!jar.entries().hasMoreElements()) {
+                    throw new java.io.IOException("the selected file is not a readable JAR archive");
+                }
+            }
+            if (backup.exists() && !backup.delete()) {
+                throw new java.io.IOException("could not clean up the previous JAR backup");
+            }
+            if (destination.exists() && !destination.renameTo(backup)) {
+                throw new java.io.IOException("could not replace the previously selected JAR");
+            }
+            if (!temporary.renameTo(destination)) {
+                if (backup.exists()) backup.renameTo(destination);
+                throw new java.io.IOException("could not save the selected JAR");
+            }
+            backup.delete();
+        } catch (Exception error) {
+            temporary.delete();
+            throw error;
+        }
+    }
+
+    private String displayName(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[] { OpenableColumns.DISPLAY_NAME }, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                if (column >= 0) return cursor.getString(column);
+            }
+        } catch (Exception ignored) {
+            // Providers may not expose display names; archive validation still runs below.
+        }
+        return "selected.jar";
     }
 
     private void importPreparedResources(Uri archive) throws Exception {
@@ -380,6 +494,14 @@ public final class MainActivity extends Activity {
         play.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                 ready ? PURPLE : DEEP_PURPLE));
         status.setText(ready ? R.string.resources_ready : R.string.resources_missing);
+    }
+
+    private void updateJarSourceStatus() {
+        if (jarSourceStatus == null) return;
+        boolean selected = new File(getFilesDir(),
+                ".local/horizon-client/source/client.jar").isFile();
+        jarSourceStatus.setText(getString(R.string.jar_source_status,
+                getString(selected ? R.string.jar_selected : R.string.jar_not_selected)));
     }
 
     private boolean resourcesReady() {
