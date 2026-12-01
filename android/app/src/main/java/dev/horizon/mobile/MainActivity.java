@@ -4,11 +4,17 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
+import android.net.TrafficStats;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.Process;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -16,6 +22,8 @@ import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.ArrayDeque;
+import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -24,9 +32,12 @@ public final class MainActivity extends Activity {
     private static final long MAX_UNCOMPRESSED_BYTES = 8L * 1024 * 1024 * 1024;
     private static final int PURPLE = Color.rgb(139, 92, 246);
     private static final int DEEP_PURPLE = Color.rgb(124, 58, 237);
+    private static final Pattern VALID_NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private TextView status;
     private Button play;
+    private EditText playerName;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -72,6 +83,27 @@ public final class MainActivity extends Activity {
         instructionsParams.topMargin = dp(28);
         content.addView(instructions, instructionsParams);
 
+        TextView nameLabel = new TextView(this);
+        nameLabel.setText(R.string.offline_name_label);
+        nameLabel.setTextColor(foreground);
+        nameLabel.setTextSize(14);
+        LinearLayout.LayoutParams nameLabelParams = matchWrap();
+        nameLabelParams.topMargin = dp(24);
+        content.addView(nameLabel, nameLabelParams);
+
+        playerName = new EditText(this);
+        playerName.setSingleLine(true);
+        playerName.setTextSize(16);
+        playerName.setHint(R.string.offline_name_hint);
+        playerName.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        playerName.setFilters(new android.text.InputFilter[] {
+                new android.text.InputFilter.LengthFilter(16)
+        });
+        playerName.setText(getPreferences(MODE_PRIVATE).getString("offline_name", "Player"));
+        content.addView(playerName, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)));
+
         Button importButton = new Button(this);
         importButton.setText(R.string.import_resources);
         importButton.setTextColor(foreground);
@@ -94,7 +126,7 @@ public final class MainActivity extends Activity {
         play.setTextColor(Color.WHITE);
         play.setTextSize(18);
         play.setBackgroundTintList(android.content.res.ColorStateList.valueOf(PURPLE));
-        play.setOnClickListener(v -> startActivity(new Intent(this, GameActivity.class)));
+        play.setOnClickListener(v -> playGame());
         LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(58));
         playParams.topMargin = dp(28);
@@ -106,6 +138,116 @@ public final class MainActivity extends Activity {
         scroll.addView(content);
         setContentView(scroll);
         updateReadyState();
+    }
+
+    private void playGame() {
+        String name = playerName.getText().toString().trim();
+        if (!VALID_NAME.matcher(name).matches()) {
+            playerName.setError(getString(R.string.offline_name_invalid));
+            return;
+        }
+        getPreferences(MODE_PRIVATE).edit().putString("offline_name", name).apply();
+        try {
+            java.io.File nameFile = new java.io.File(getFilesDir(), ".horizon-mobile-player-name");
+            try (FileOutputStream output = new FileOutputStream(nameFile, false)) {
+                output.write(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        } catch (Exception error) {
+            status.setText(getString(R.string.launch_error, error.getMessage()));
+            return;
+        }
+        showResourceCheck();
+    }
+
+    private void showResourceCheck() {
+        final LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24), dp(24), dp(24), dp(24));
+        panel.setBackgroundColor(Color.rgb(27, 22, 43));
+        TextView title = new TextView(this);
+        title.setText(R.string.loading_title);
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(20);
+        panel.addView(title, matchWrap());
+        TextView progressText = new TextView(this);
+        progressText.setTextColor(Color.rgb(203, 199, 216));
+        progressText.setTextSize(14);
+        LinearLayout.LayoutParams textParams = matchWrap();
+        textParams.topMargin = dp(12);
+        panel.addView(progressText, textParams);
+        ProgressBar progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        LinearLayout.LayoutParams progressParams = matchWrap();
+        progressParams.topMargin = dp(12);
+        panel.addView(progress, progressParams);
+        TextView networkText = new TextView(this);
+        networkText.setTextColor(Color.rgb(196, 181, 253));
+        networkText.setTextSize(13);
+        LinearLayout.LayoutParams networkParams = matchWrap();
+        networkParams.topMargin = dp(8);
+        panel.addView(networkText, networkParams);
+        android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setView(panel).setCancelable(false).create();
+        dialog.show();
+
+        new Thread(() -> {
+            java.io.File root = new java.io.File(getFilesDir(), ".local/horizon-client/26.3");
+            ArrayDeque<java.io.File> pending = new ArrayDeque<>();
+            pending.add(root);
+            int total = countFiles(root);
+            long previousBytes = TrafficStats.getUidRxBytes(Process.myUid());
+            long previousTime = android.os.SystemClock.elapsedRealtime();
+            int checked = 0;
+            while (!pending.isEmpty()) {
+                java.io.File folder = pending.removeFirst();
+                java.io.File[] children = folder.listFiles();
+                if (children == null) continue;
+                for (java.io.File child : children) {
+                    if (child.isDirectory()) pending.addLast(child);
+                    else checked++;
+                }
+                final int percent = total == 0 ? 100 : Math.min(100, checked * 100 / total);
+                long now = android.os.SystemClock.elapsedRealtime();
+                long bytes = TrafficStats.getUidRxBytes(Process.myUid());
+                long delta = bytes < 0 || previousBytes < 0 ? 0 : Math.max(0, bytes - previousBytes);
+                long elapsed = Math.max(1, now - previousTime);
+                String speed = android.text.format.Formatter.formatShortFileSize(
+                        MainActivity.this, delta * 1000 / elapsed) + "/s";
+                previousBytes = bytes;
+                previousTime = now;
+                mainHandler.post(() -> {
+                    progress.setProgress(percent);
+                    progressText.setText(getString(R.string.loading_progress, percent));
+                    networkText.setText(getString(R.string.network_speed, speed));
+                });
+            }
+            boolean ready = new java.io.File(root, "horizon-resources.json").isFile();
+            mainHandler.post(() -> {
+                dialog.dismiss();
+                if (!ready) {
+                    status.setText(R.string.resources_missing);
+                    updateReadyState();
+                    return;
+                }
+                startActivity(new Intent(this, GameActivity.class));
+            });
+        }, "horizon-mobile-start").start();
+    }
+
+    private static int countFiles(java.io.File root) {
+        if (!root.isDirectory()) return 0;
+        ArrayDeque<java.io.File> pending = new ArrayDeque<>();
+        pending.add(root);
+        int count = 0;
+        while (!pending.isEmpty()) {
+            java.io.File[] children = pending.removeFirst().listFiles();
+            if (children == null) continue;
+            for (java.io.File child : children) {
+                if (child.isDirectory()) pending.addLast(child);
+                else count++;
+            }
+        }
+        return count;
     }
 
     private void chooseResources() {
