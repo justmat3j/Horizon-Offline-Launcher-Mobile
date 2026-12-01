@@ -307,16 +307,6 @@ pub fn learn_layout(event: &winit::event::KeyEvent) {
         return;
     };
     let learn = horizon_client_core::key_display::learn_layout;
-    #[cfg(not(target_os = "android"))]
-    {
-        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-        match event.key_without_modifiers() {
-            Key::Character(text) => learn(name, &text),
-            Key::Dead(Some(c)) => learn(name, c.encode_utf8(&mut [0; 4])),
-            _ => {}
-        }
-    }
-    #[cfg(target_os = "android")]
     match &event.logical_key {
         Key::Character(text) => learn(name, text),
         Key::Dead(Some(c)) => learn(name, c.encode_utf8(&mut [0; 4])),

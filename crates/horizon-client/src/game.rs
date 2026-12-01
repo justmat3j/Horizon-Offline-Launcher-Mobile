@@ -413,6 +413,8 @@ mod tick_script;
 mod titles;
 mod tnt;
 mod totem;
+#[cfg(target_os = "android")]
+mod touch_controls;
 mod trading;
 mod transient_blocks;
 mod trial_spawner;
@@ -2758,6 +2760,8 @@ struct Game<'a> {
     mobile_look: bool,
     mobile_touch_x: f64,
     mobile_touch_y: f64,
+    #[cfg(target_os = "android")]
+    touch_controls: touch_controls::TouchControls,
     /// `Options.smoothCamera` (cinematic camera), not persisted.
     smooth_camera: bool,
     /// Sneak, sprint, attack and use as ToggleKeyMappings.
@@ -8870,6 +8874,8 @@ impl Game<'_> {
         if show_hud {
             self.draw_pad_guide(&mut batch, guide_from);
         }
+        #[cfg(target_os = "android")]
+        touch_controls::draw(self, &mut batch);
         batch
     }
     fn inventory_origin(&self, batch: &HudBatch) -> (f32, f32) {
@@ -17180,14 +17186,33 @@ impl Game<'_> {
         if !ours {
             return;
         }
+        #[cfg(target_os = "android")]
+        if matches!(&event, WindowEvent::Focused(false)) {
+            touch_controls::release_all(self);
+            self.mobile_look = false;
+        }
         // Android exposes finger input as Touch rather than mouse events. Map
         // taps to the existing mouse path so menus and inventory screens work
         // without a pointer, and use right-side drags for camera look.
         if let WindowEvent::Touch(touch) = &event {
+            #[cfg(target_os = "android")]
+            if touch_controls::handle(
+                self,
+                touch.id,
+                touch.phase,
+                touch.location.x,
+                touch.location.y,
+            ) {
+                return;
+            }
             let device_id = &touch.device_id;
             let phase = &touch.phase;
             let location = &touch.location;
-            let size = self.window.as_ref().map(|w| w.inner_size()).unwrap_or_default();
+            let size = self
+                .window
+                .as_ref()
+                .map(|w| w.inner_size())
+                .unwrap_or_default();
             let look_touch = self.screen == Screen::Playing
                 && self.title.is_none()
                 && !self.screen_over_playing()
@@ -19076,6 +19101,8 @@ impl<'a> Game<'a> {
             mobile_look: false,
             mobile_touch_x: 0.0,
             mobile_touch_y: 0.0,
+            #[cfg(target_os = "android")]
+            touch_controls: Default::default(),
             smooth_camera: false,
             toggles: Default::default(),
             was_playing: false,
