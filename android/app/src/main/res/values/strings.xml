@@ -9,4 +9,11 @@
     <string name="import_failed">Could not open that archive.</string>
     <string name="import_error">Import failed: %1$s</string>
     <string name="play">Play</string>
+    <string name="offline_name_label">Offline Minecraft name</string>
+    <string name="offline_name_hint">Player</string>
+    <string name="offline_name_invalid">Use 1–16 letters, numbers, or underscores.</string>
+    <string name="loading_title">Starting Horizon</string>
+    <string name="loading_progress">Checking game files: %1$d%%</string>
+    <string name="network_speed">Internet receive speed: %1$s</string>
+    <string name="launch_error">Could not save your player name: %1$s</string>
 </resources>
