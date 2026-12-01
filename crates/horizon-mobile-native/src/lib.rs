@@ -9,11 +9,13 @@ pub fn android_main(app: android_activity::AndroidApp) {
         let name = name.trim();
         if !name.is_empty()
             && name.len() <= 16
-            && name.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
         {
             // SAFETY: this runs before Horizon starts any worker threads.
             unsafe { std::env::set_var("HORIZON_PLAYER_NAME", name) };
         }
     }
-    horizon_client::entry::main();
+    horizon_client::entry::main_android(app);
 }

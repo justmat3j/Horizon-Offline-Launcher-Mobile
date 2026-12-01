@@ -108,10 +108,76 @@ Your offline name is changed with the player button at the top right; its skin i
 The Android project builds an arm64 APK with the Rust client in `android/`. Run the
 `Android APK` workflow manually, or open a pull request that changes the Android app or Rust
 crates. Download `horizon-android-apk-<commit>` from the workflow run's **Artifacts** section.
-The first launch needs a prepared Horizon 26.3 resources ZIP made from your own Minecraft
-installation; the APK does not contain Minecraft files. The Play screen checks the imported files
-and reports the app's current receive rate before opening the Rust client. The offline player name
-is saved on the device. Microsoft sign-in is not part of this app.
+GitHub downloads this artifact as a ZIP; extract it to get `app-debug.apk`.
+
+#### Prepare the game files on Windows
+
+The APK does not contain Minecraft files. Prepare resources on a Windows desktop where your
+Minecraft: Java Edition 26.3 has been installed and started once. The Android **Select Minecraft
+.jar** button only saves a JAR as source input; it does not perform this preparation. You need
+Rust, Git, Python 3.10 or newer, and JDK 25 installed.
+
+1. Open PowerShell and clone this repository:
+
+   ```powershell
+   git clone https://github.com/justmat3j/Horizon-Offline-Launcher-Mobile.git
+   cd Horizon-Offline-Launcher-Mobile
+   ```
+
+2. Run the preparer. The command uses the current Windows account's default Minecraft folder. If
+   Minecraft is installed elsewhere, replace the `--minecraft-dir` path with that folder:
+
+   ```powershell
+   cargo run --release -p horizon-prepare --bin horizon-prepare -- --prepare --complete `
+     --minecraft-dir "$env:APPDATA\.minecraft"
+   ```
+
+   `--complete` also copies the game sounds. Preparation can take a while and needs an internet
+   connection to read the files from your Minecraft installation. If your game directory is
+   elsewhere, pass its actual path to `--minecraft-dir`.
+
+3. Zip the *contents* of the generated `26.3` folder so `horizon-resources.json` is at the ZIP
+   root. In PowerShell, run:
+
+   ```powershell
+   Compress-Archive -Path ".local\horizon-client\26.3\*" `
+     -DestinationPath "$env:USERPROFILE\Desktop\horizon-resources.zip" -Force
+   ```
+
+4. Transfer `horizon-resources.zip` to your Android device. Open Horizon, tap **Choose prepared
+   files**, select that ZIP, and wait for the import to finish. Play becomes available when the
+   import succeeds.
+
+#### Prepare the game files on Linux
+
+Install Rust, Git, Python 3.10 or newer, JDK 25, and the `zip` utility. Install and start Minecraft
+Java Edition 26.3 once in your launcher first. On most Linux systems the Minecraft directory is
+`~/.minecraft`; for Prism or another launcher, use that install's game directory instead.
+
+```sh
+git clone https://github.com/justmat3j/Horizon-Offline-Launcher-Mobile.git
+cd Horizon-Offline-Launcher-Mobile
+cargo run --release -p horizon-prepare --bin horizon-prepare -- --prepare --complete \
+  --minecraft-dir "$HOME/.minecraft"
+```
+
+`--complete` also copies game sounds. Preparation can take a while and needs an internet connection.
+When it finishes, ZIP the folder *contents* so `horizon-resources.json` is at the archive root:
+
+No separate server JAR is needed: if you have not supplied one, the preparer uses the verified
+26.3 client JAR for the server-side data export too.
+
+```sh
+(cd .local/horizon-client/26.3 && zip -r "$HOME/horizon-resources.zip" .)
+```
+
+Transfer `~/horizon-resources.zip` to your Android device. In Horizon, tap **Choose prepared files**,
+select the ZIP, and wait for the import to finish; Play becomes available after a successful import.
+
+The offline player name is saved on the device. The JAR picker validates and stores the selected
+archive, but Java bytecode cannot be mechanically converted into Rust. The Rust resource preparer
+uses desktop Java exporters, which are not available in the Android app. Microsoft sign-in is not
+part of this app.
 
 Windows (needs [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++"):
 

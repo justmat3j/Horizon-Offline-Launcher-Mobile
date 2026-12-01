@@ -744,7 +744,7 @@ pub(crate) fn import_manifest(lock: &Lock, files: &GameFiles) -> Result<Value, S
     Ok(manifest)
 }
 
-/// The server jar, or `None` when a Prism install has none and the client jar stands in for it
+/// The server jar, or `None` when none was supplied and the verified client jar stands in for it
 /// (the client jar contains every server class, so the exporters and data generator run on it).
 fn import_server(
     lock: &Lock,
@@ -1101,17 +1101,16 @@ pub fn import(
     let client_libraries = crate::pool::map(&imports, |(source, destination, sha1)| {
         import_copy(source, destination, sha1, "sha1", &hint)
     })?;
-    // Prism Launcher never downloads the server jar. Its client jar contains every server class
-    // (and Prism's libraries are a superset of the server bundle's), so the client jar is the
-    // server side of exporters and the data generator instead.
+    // Stock launchers install the client jar and libraries, but do not install a server jar. The
+    // client jar contains every server class, so it can also serve the exporters and data generator.
     let (server, server_libraries, server_from_client) =
-        match import_server(lock, server_jar, files.prism.is_some())? {
+        match import_server(lock, server_jar, true)? {
             Some(server) => {
                 let (game, libraries) = unpack_server(server, &lock.directory, id)?;
                 (game, libraries, false)
             }
             None => {
-                log("Prism has no server jar: using its client jar for the server side");
+                log("No server jar supplied: using the verified client jar for the server side");
                 (client.clone(), client_libraries.clone(), true)
             }
         };
