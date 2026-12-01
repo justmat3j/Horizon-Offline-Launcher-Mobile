@@ -555,7 +555,7 @@ pub(crate) fn set_android_app(app: winit::platform::android::activity::AndroidAp
     let _ = ANDROID_APP.set(app);
 }
 
-fn new_event_loop() -> Result<EventLoop<()>, EventLoopError> {
+fn new_event_loop() -> Result<EventLoop<()>> {
     #[cfg(target_os = "android")]
     {
         use winit::platform::android::EventLoopBuilderExtAndroid;
@@ -567,11 +567,11 @@ fn new_event_loop() -> Result<EventLoop<()>, EventLoopError> {
                 .expect("Android app handle must be set before starting the game")
                 .clone(),
         );
-        builder.build()
+        Ok(builder.build()?)
     }
     #[cfg(not(target_os = "android"))]
     {
-        EventLoop::new()
+        Ok(EventLoop::new()?)
     }
 }
 
