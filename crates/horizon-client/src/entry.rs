@@ -6,6 +6,13 @@ pub fn main() {
     main_with(Default::default());
 }
 
+/// Start the client from Android's native activity and pass its app handle to winit.
+#[cfg(target_os = "android")]
+pub fn main_android(app: winit::platform::android::activity::AndroidApp) {
+    game::set_android_app(app);
+    main();
+}
+
 /// Start the game with trait mods in dispatch order.
 pub fn main_with(mods: crate::mod_api::Mods) {
     // First: a trait injection into anything below (logging, the crash handler) calls its mod.
