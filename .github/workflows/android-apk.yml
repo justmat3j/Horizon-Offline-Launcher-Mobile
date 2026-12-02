@@ -18,12 +18,11 @@ on:
       - "Cargo.lock"
       - ".github/workflows/android-apk.yml"
 
-permissions:
-  contents: read
-
 jobs:
   build-apk:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -56,10 +55,57 @@ jobs:
         working-directory: android
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: horizon-android-apk-${{ github.sha }}
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+  release-apk:
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    needs: build-apk
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: android-apk-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: horizon-android-apk-${{ github.sha }}
+          path: dist
+
+      - name: Select next APK version
+        id: version
+        shell: bash
+        run: |
+          latest="$(git tag --list | grep -E '^[0-9]+\\.[0-9]+\\.[0-9]+$' | sort -V | tail -n 1 || true)"
+          if [[ -z "$latest" ]]; then
+            version="0.1.0"
+          else
+            IFS=. read -r major minor patch <<< "$latest"
+            version="$major.$minor.$((patch + 1))"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Next Android APK release: $version"
+
+      - name: Name APK release asset
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: cp dist/app-debug.apk "dist/horizon-android-$VERSION.apk"
+
+      - name: Publish APK GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$VERSION" "dist/horizon-android-$VERSION.apk" \\
+            --target "$GITHUB_SHA" \\
+            --title "Horizon Android $VERSION" \\
+            --notes "Installable Android APK built from commit $GITHUB_SHA."
