@@ -1092,6 +1092,13 @@ impl Game<'_> {
         snapshot.extend(self.mobs.iter().map(|m| seen(m, uuid)));
         let mut events = Vec::new();
         let mut mobs = std::mem::take(&mut self.mobs);
+        // A mob's last fully prepared render result is the cheapest safe proxy
+        // for whether it is visible to the single-player camera. Networked
+        // worlds keep vanilla AI ticking unchanged.
+        let visibility_sleeps_ai = self.lan.is_none()
+            && self.remote.is_none()
+            && horizon_client::mod_api::mods().is_empty();
+        let render_visible_mob_ids = std::sync::Arc::clone(&self.render_visible_mob_ids.borrow());
         // Each mob's target as the mods last heard it, by its place in `mobs`
         // (`native_living_change_target`).
         let mut targets = std::mem::take(&mut self.creatures.target_buf);
@@ -1281,8 +1288,24 @@ impl Game<'_> {
                 ticked.insert(mobs[i].id);
                 // `horizon-report`'s cost by mob type (tick_profile.rs).
                 let sampled = super::tick_profile::start().map(|t| (t, mobs[i].kind.clone()));
+                let keep_no_ai = mobs[i].no_ai;
+                let sleep_occluded_ai = super::entity_culling::sleep_occluded_ai(
+                    visibility_sleeps_ai,
+                    keep_no_ai,
+                    mobs[i].kind.id.starts_with("minecraft:"),
+                    render_visible_mob_ids.contains(&mobs[i].id),
+                );
+                if sleep_occluded_ai {
+                    // Reuse vanilla's NoAI path so movement, damage, status
+                    // effects, aging and other non-goal upkeep still tick.
+                    // Restore the persistent flag immediately after this tick.
+                    mobs[i].no_ai = true;
+                }
                 let kept =
                     horizon_client::mobs::riders::tick(&mut mobs, i, &w, &mut scratch, &mut events);
+                if sleep_occluded_ai {
+                    mobs[i].no_ai = keep_no_ai;
+                }
                 if let Some((started, kind)) = sampled {
                     super::tick_profile::add(level_id, &kind, started);
                 }
@@ -7419,6 +7442,8 @@ impl Game<'_> {
         let lookup = |name: &str| atlas.sprites.get(name).map(|r| [r.u0, r.v0, r.u1, r.v1]);
         let scale = self.view_scale();
         self.rendered_mobs.set(0);
+        let mut render_visible_mob_ids = horizon_client::fast_hash::FxHashSet::default();
+        render_visible_mob_ids.reserve(self.mobs.len());
         let skinning = self.skinning();
         // What custom entity model animations read of the frame.
         horizon_client::mobs::cem_anim::set_frame(horizon_client::mobs::cem_anim::Frame {
@@ -7561,6 +7586,9 @@ impl Game<'_> {
                 }
                 if outline.is_none() {
                     self.cull_entity_vertices(out, entity_start);
+                }
+                if out.len() > entity_start {
+                    render_visible_mob_ids.insert(mob.id);
                 }
                 continue;
             }
@@ -7734,7 +7762,11 @@ impl Game<'_> {
                     out,
                 );
             }
+            if out.len() > entity_start {
+                render_visible_mob_ids.insert(mob.id);
+            }
         }
+        *self.render_visible_mob_ids.borrow_mut() = std::sync::Arc::new(render_visible_mob_ids);
         // What follows isn't a tracked mob: close the last one's span.
         self.mark_motion(out.len(), 0);
         self.elder_apparition_geometry(alpha, out);

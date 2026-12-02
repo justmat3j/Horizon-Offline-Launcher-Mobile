@@ -785,7 +785,11 @@ impl Default for Graphics {
             blue_map: crate::bluemap::Settings::default(),
             cave_culling: true,
             gpu_culling: false,
-            entity_culling: EntityCullingMode::Off,
+            entity_culling: if cfg!(target_os = "android") {
+                EntityCullingMode::Asynchronous
+            } else {
+                EntityCullingMode::Off
+            },
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
             leaf_culling: LeafCullingMode::Off,
@@ -809,6 +813,9 @@ impl Default for Graphics {
             pacing: Pacing::Efficient,
             workers: 0,
             overlay: Overlay::Off,
+            // Keep the mobile world at native resolution. The previous low-res
+            // TAA profile blurred distant terrain and left trails on moving
+            // entities; performance controls remain available in Graphics.
             resolution_scale: 100,
             fxaa: false,
             taa: false,
@@ -853,6 +860,18 @@ impl Graphics {
             log::warn!(
                 "the last start ended before HDR output showed a frame; HDR is off now (graphics option hdr, in {FILE})"
             );
+        }
+        // Migrate the former Android out-of-box profile once. Those settings
+        // were installed automatically by the graphics rewrite and caused
+        // visible temporal smearing; serialize() will persist this upgrade.
+        if cfg!(target_os = "android")
+            && g.resolution_scale == 75
+            && g.taa
+            && g.upscaling == Upscaling::Balanced
+        {
+            g.resolution_scale = 100;
+            g.taa = false;
+            g.upscaling = Upscaling::Native;
         }
         g
     }

@@ -413,6 +413,8 @@ mod tick_script;
 mod titles;
 mod tnt;
 mod totem;
+#[cfg(target_os = "android")]
+mod touch_controls;
 mod trading;
 mod transient_blocks;
 mod trial_spawner;
@@ -545,6 +547,35 @@ use winit::{
     keyboard::{KeyCode, PhysicalKey},
     window::{CursorGrabMode, Window, WindowId},
 };
+
+#[cfg(target_os = "android")]
+static ANDROID_APP: std::sync::OnceLock<winit::platform::android::activity::AndroidApp> =
+    std::sync::OnceLock::new();
+
+#[cfg(target_os = "android")]
+pub(crate) fn set_android_app(app: winit::platform::android::activity::AndroidApp) {
+    let _ = ANDROID_APP.set(app);
+}
+
+fn new_event_loop() -> Result<EventLoop<()>> {
+    #[cfg(target_os = "android")]
+    {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+
+        let mut builder = EventLoop::builder();
+        builder.with_android_app(
+            ANDROID_APP
+                .get()
+                .expect("Android app handle must be set before starting the game")
+                .clone(),
+        );
+        Ok(builder.build()?)
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(EventLoop::new()?)
+    }
+}
 
 /// The time a frame spends uploading chunk meshes when the player set no
 /// Chunk Updates or Upload Budget: a burst past it waits for the next frames.
@@ -2725,6 +2756,12 @@ struct Game<'a> {
     /// An agent moved the mouse (`mouse-move`) since the pointer was last
     /// grabbed or released: its motion turns the view like a grabbed pointer.
     agent_pointer: bool,
+    /// A right-side touchscreen drag turns the view on Android.
+    mobile_look: bool,
+    mobile_touch_x: f64,
+    mobile_touch_y: f64,
+    #[cfg(target_os = "android")]
+    touch_controls: touch_controls::TouchControls,
     /// `Options.smoothCamera` (cinematic camera), not persisted.
     smooth_camera: bool,
     /// Sneak, sprint, attack and use as ToggleKeyMappings.
@@ -3331,6 +3368,10 @@ struct Game<'a> {
     gpu_utilization: f64,
     /// The mobs `mob_geometry` drew last frame (`lastEntityRenderStateCount`).
     rendered_mobs: std::cell::Cell<usize>,
+    /// Vanilla mobs whose geometry survived frustum and occlusion culling last frame.
+    /// The integrated single-player tick uses this to sleep AI for entities the
+    /// player could not see. Remote and LAN server ticks never consult it.
+    render_visible_mob_ids: RefCell<std::sync::Arc<horizon_client::fast_hash::FxHashSet<u32>>>,
     /// Whether a native mod requested background blur for this frame (`apply_screen_blur`).
     screen_blur_requested: std::cell::Cell<bool>,
     /// `ServerChunkCache.lastSpawnState` of each level: its spawnable chunks
@@ -8837,6 +8878,8 @@ impl Game<'_> {
         if show_hud {
             self.draw_pad_guide(&mut batch, guide_from);
         }
+        #[cfg(target_os = "android")]
+        touch_controls::draw(self, &mut batch);
         batch
     }
     fn inventory_origin(&self, batch: &HudBatch) -> (f32, f32) {
@@ -17025,6 +17068,24 @@ fn autosave_interval(rate: f32) -> i64 {
 impl ApplicationHandler for Game<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
+            // Android can destroy the native window surface while the app is
+            // backgrounded (for example when the screen is turned off) while
+            // keeping the winit Window alive. Reattach the renderer surface
+            // when the activity resumes instead of reusing the stale one.
+            #[cfg(target_os = "android")]
+            {
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.release_surface();
+                    if let Err(error) = renderer.recreate_surface() {
+                        log::warn!(
+                            "Horizon: could not restore the Android render surface: {error}"
+                        );
+                    }
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
             return;
         }
         debug_keys::warm_debug_cpu();
@@ -17129,6 +17190,21 @@ impl ApplicationHandler for Game<'_> {
 /// winit's events for a window's game, with any loop: a headless client (#4951) has no
 /// winit loop and calls these from its own.
 impl Game<'_> {
+    pub(super) fn pointer_gui_position(&self, x: f64, y: f64) -> Option<(f32, f32)> {
+        let renderer = self.renderer.as_ref()?;
+        let window = self.window.as_ref()?;
+        let physical = window.inner_size();
+        if physical.width == 0 || physical.height == 0 {
+            return None;
+        }
+        let batch = HudBatch::new([renderer.config.width, renderer.config.height]);
+        Some((
+            (x * f64::from(renderer.config.width) / f64::from(physical.width)) as f32 / batch.scale,
+            (y * f64::from(renderer.config.height) / f64::from(physical.height)) as f32
+                / batch.scale,
+        ))
+    }
+
     /// winit's `window_event`. The control socket and the pad menu call it too, with the
     /// input they make up.
     pub(super) fn handle_window_event(
@@ -17145,6 +17221,95 @@ impl Game<'_> {
             None => self.options.headless,
         };
         if !ours {
+            return;
+        }
+        #[cfg(target_os = "android")]
+        if matches!(&event, WindowEvent::Focused(false)) {
+            touch_controls::release_all(self);
+            self.mobile_look = false;
+        }
+        // Android exposes finger input as Touch rather than mouse events. Map
+        // taps to the existing mouse path so menus and inventory screens work
+        // without a pointer, and use right-side drags for camera look.
+        if let WindowEvent::Touch(touch) = &event {
+            #[cfg(target_os = "android")]
+            if touch_controls::handle(
+                self,
+                touch.id,
+                touch.phase,
+                touch.location.x,
+                touch.location.y,
+            ) {
+                return;
+            }
+            let device_id = &touch.device_id;
+            let phase = &touch.phase;
+            let location = &touch.location;
+            let size = self
+                .window
+                .as_ref()
+                .map(|w| w.inner_size())
+                .unwrap_or_default();
+            let look_touch = self.screen == Screen::Playing
+                && self.title.is_none()
+                && !self.screen_over_playing()
+                && (location.x >= f64::from(size.width) * 0.5
+                    || (*phase != winit::event::TouchPhase::Started && self.mobile_look));
+            if look_touch {
+                match phase {
+                    winit::event::TouchPhase::Started => {
+                        self.mobile_look = true;
+                        self.mobile_touch_x = location.x;
+                        self.mobile_touch_y = location.y;
+                        self.mouse.set_ignore_first_move();
+                    }
+                    winit::event::TouchPhase::Moved if self.mobile_look => {
+                        self.mouse.add_motion(
+                            location.x - self.mobile_touch_x,
+                            location.y - self.mobile_touch_y,
+                        );
+                        self.mobile_touch_x = location.x;
+                        self.mobile_touch_y = location.y;
+                        self.apply_mouse_look();
+                    }
+                    winit::event::TouchPhase::Ended | winit::event::TouchPhase::Cancelled => {
+                        self.mobile_look = false;
+                    }
+                    _ => {}
+                }
+            }
+            if !look_touch {
+                self.handle_window_event(
+                    event_loop,
+                    id,
+                    WindowEvent::CursorMoved {
+                        device_id: *device_id,
+                        position: *location,
+                    },
+                    origin,
+                );
+            }
+            if matches!(
+                phase,
+                winit::event::TouchPhase::Started
+                    | winit::event::TouchPhase::Ended
+                    | winit::event::TouchPhase::Cancelled
+            ) {
+                self.handle_window_event(
+                    event_loop,
+                    id,
+                    WindowEvent::MouseInput {
+                        device_id: *device_id,
+                        state: if *phase == winit::event::TouchPhase::Started {
+                            ElementState::Pressed
+                        } else {
+                            ElementState::Released
+                        },
+                        button: MouseButton::Left,
+                    },
+                    origin,
+                );
+            }
             return;
         }
         follow_keymap(&mut event);
@@ -17358,9 +17523,8 @@ impl Game<'_> {
             let upgrade = starting.handle.upgrade();
             match &event {
                 WindowEvent::CursorMoved { position, .. } => {
-                    if let Some(r) = &self.renderer {
-                        let b = HudBatch::new([r.config.width, r.config.height]);
-                        self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
+                    if let Some(cursor) = self.pointer_gui_position(position.x, position.y) {
+                        self.cursor = cursor;
                     }
                 }
                 WindowEvent::MouseInput {
@@ -17657,50 +17821,52 @@ impl Game<'_> {
                 WindowEvent::CursorMoved { position, .. } => {
                     if let Some(r) = &self.renderer {
                         let b = HudBatch::new([r.config.width, r.config.height]);
-                        let previous = self.cursor;
-                        self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
-                        if self.screen_mouse_dragged(previous) {
-                            return Ok(());
-                        }
-                        if self.dialog_open() {
-                            self.dialog_drag();
-                        }
-                        if self.screen == Screen::BlockEditor {
-                            self.block_editor_drag();
-                        }
-                        if self.screen == Screen::Advancements {
-                            self.advancements_drag();
-                        }
-                        if self.screen == Screen::Stats {
-                            self.stats_drag();
-                        }
-                        if self.screen == Screen::DebugOptions {
-                            self.debug_options_drag();
-                        }
-                        if self.screen == Screen::HudEditor {
-                            self.hud_editor_drag();
-                        }
-                        if self.screen == Screen::WorldOptions {
-                            self.world_options_drag();
-                        }
-                        if self.screen == Screen::Creative {
-                            let (_, oy) = Self::creative_origin(&b);
-                            self.creative_screen.drag_scrollbar(self.cursor.1 - oy);
-                        }
-                        if self.screen == Screen::Inventory {
-                            self.station_drag();
-                            self.recipe_book_drag();
-                        }
-                        if matches!(self.screen, Screen::Inventory | Screen::Creative) {
-                            self.inventory_drag_move();
-                        }
-                        if let Some(title) = &mut self.title {
-                            title.drag(self.cursor, (b.width, b.height));
-                            title.drag_field(&self.gui.atlas, self.cursor.0);
-                        }
-                        if self.dragging && self.screen == Screen::Options {
-                            let _ = b;
-                            self.options_drag()?;
+                        if let Some(cursor) = self.pointer_gui_position(position.x, position.y) {
+                            let previous = self.cursor;
+                            self.cursor = cursor;
+                            if self.screen_mouse_dragged(previous) {
+                                return Ok(());
+                            }
+                            if self.dialog_open() {
+                                self.dialog_drag();
+                            }
+                            if self.screen == Screen::BlockEditor {
+                                self.block_editor_drag();
+                            }
+                            if self.screen == Screen::Advancements {
+                                self.advancements_drag();
+                            }
+                            if self.screen == Screen::Stats {
+                                self.stats_drag();
+                            }
+                            if self.screen == Screen::DebugOptions {
+                                self.debug_options_drag();
+                            }
+                            if self.screen == Screen::HudEditor {
+                                self.hud_editor_drag();
+                            }
+                            if self.screen == Screen::WorldOptions {
+                                self.world_options_drag();
+                            }
+                            if self.screen == Screen::Creative {
+                                let (_, oy) = Self::creative_origin(&b);
+                                self.creative_screen.drag_scrollbar(self.cursor.1 - oy);
+                            }
+                            if self.screen == Screen::Inventory {
+                                self.station_drag();
+                                self.recipe_book_drag();
+                            }
+                            if matches!(self.screen, Screen::Inventory | Screen::Creative) {
+                                self.inventory_drag_move();
+                            }
+                            if let Some(title) = &mut self.title {
+                                title.drag(self.cursor, (b.width, b.height));
+                                title.drag_field(&self.gui.atlas, self.cursor.0);
+                            }
+                            if self.dragging && self.screen == Screen::Options {
+                                let _ = b;
+                                self.options_drag()?;
+                            }
                         }
                     }
                 }
@@ -18970,6 +19136,11 @@ impl<'a> Game<'a> {
             video_modes: Default::default(),
             mouse: MouseLook::default(),
             agent_pointer: false,
+            mobile_look: false,
+            mobile_touch_x: 0.0,
+            mobile_touch_y: 0.0,
+            #[cfg(target_os = "android")]
+            touch_controls: Default::default(),
             smooth_camera: false,
             toggles: Default::default(),
             was_playing: false,
@@ -19317,6 +19488,7 @@ impl<'a> Game<'a> {
             debug_refresh: Default::default(),
             gpu_utilization: 0.0,
             rendered_mobs: Default::default(),
+            render_visible_mob_ids: Default::default(),
             screen_blur_requested: Default::default(),
             spawn_counts: HashMap::new(),
             pause_menu: true,
@@ -20450,7 +20622,7 @@ fn run_event_loop(mut game: Game<'_>) -> Result<()> {
         return game.error.take().map_or(Ok(()), Err);
     }
     let mut split = split::Split::new(game);
-    let result = EventLoop::new()?.run_app(&mut split);
+    let result = new_event_loop()?.run_app(&mut split);
     game = split.host;
     narrator::stop();
     leave_fullscreen_after(&result, &mut game.settings);
@@ -20981,7 +21153,7 @@ fn run_loading(
         error: None,
     };
     let mut app = App::Loading(Box::new(loading));
-    let result = EventLoop::new()?.run_app(&mut app);
+    let result = new_event_loop()?.run_app(&mut app);
     narrator::stop();
     match &mut app {
         // Ready: splitscreen around P1's game.
