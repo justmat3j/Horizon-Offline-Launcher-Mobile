@@ -143,7 +143,7 @@ jobs:
 
           This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
           EOF
-          cp target/release/horizon-client dist/linux/horizon-client-linux-x86_64
+          cp dist/linux/horizon-client dist/linux/horizon-client-linux-x86_64
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
