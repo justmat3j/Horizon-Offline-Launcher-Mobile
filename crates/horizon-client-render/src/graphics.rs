@@ -813,17 +813,13 @@ impl Default for Graphics {
             pacing: Pacing::Efficient,
             workers: 0,
             overlay: Overlay::Off,
-            // Lower the world render cost on mobile while retaining the
-            // native-resolution HUD. TAA's balanced upscaler is enabled with
-            // this default below; saved user settings still take precedence.
-            resolution_scale: if cfg!(target_os = "android") { 75 } else { 100 },
+            // Keep the mobile world at native resolution. The previous low-res
+            // TAA profile blurred distant terrain and left trails on moving
+            // entities; performance controls remain available in Graphics.
+            resolution_scale: 100,
             fxaa: false,
-            taa: cfg!(target_os = "android"),
-            upscaling: if cfg!(target_os = "android") {
-                Upscaling::Balanced
-            } else {
-                Upscaling::Native
-            },
+            taa: false,
+            upscaling: Upscaling::Native,
             screenshot_quality: 1,
             frame_generation: FrameGeneration::Off,
             hdr: false,
@@ -864,6 +860,18 @@ impl Graphics {
             log::warn!(
                 "the last start ended before HDR output showed a frame; HDR is off now (graphics option hdr, in {FILE})"
             );
+        }
+        // Migrate the former Android out-of-box profile once. Those settings
+        // were installed automatically by the graphics rewrite and caused
+        // visible temporal smearing; serialize() will persist this upgrade.
+        if cfg!(target_os = "android")
+            && g.resolution_scale == 75
+            && g.taa
+            && g.upscaling == Upscaling::Balanced
+        {
+            g.resolution_scale = 100;
+            g.taa = false;
+            g.upscaling = Upscaling::Native;
         }
         g
     }
