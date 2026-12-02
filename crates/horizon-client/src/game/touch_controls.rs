@@ -2,6 +2,7 @@
 //! action buttons drawn by the game's HUD and routed through its key mappings.
 use super::{Game, Screen};
 use horizon_client::{
+    debug_keys::KeyAction,
     held::Source,
     hud::{HudBatch, rgba},
 };
@@ -15,6 +16,7 @@ use winit::{
 enum Input {
     Key(KeyCode),
     Mouse(MouseButton),
+    GuiClose,
 }
 
 #[derive(Clone, Copy)]
@@ -33,9 +35,20 @@ pub(super) struct TouchControls {
 }
 
 impl Game<'_> {
+    fn touch_controls_gui_open(&self) -> bool {
+        matches!(
+            self.screen,
+            Screen::Inventory | Screen::Creative | Screen::Paused
+        ) || self.container.is_some()
+            || self.station.is_some()
+            || self.craft_table.is_some()
+    }
+
     fn touch_controls_visible(&self) -> bool {
-        self.screen == Screen::Playing
-            && self.title.is_none()
+        matches!(
+            self.screen,
+            Screen::Playing | Screen::Inventory | Screen::Creative | Screen::Paused
+        ) && self.title.is_none()
             && self.player.is_some()
             && !self.options.headless
             && !self.ui.hide_gui
@@ -45,6 +58,20 @@ impl Game<'_> {
             && !self.dialog_open()
             && self.server_packs.prompt.is_none()
             && self.studio_replay.is_none()
+    }
+
+    fn touch_controls_buttons(&self, width: f32, height: f32) -> Vec<Button> {
+        if self.touch_controls_gui_open() {
+            let size = 38.0;
+            return vec![Button {
+                input: Input::GuiClose,
+                x: width - size - 14.0,
+                y: 14.0,
+                size,
+                label: "ESC",
+            }];
+        }
+        buttons(width, height)
     }
 
     fn touch_controls_release(&mut self, input: Input) {
@@ -58,12 +85,23 @@ impl Game<'_> {
         }
         match input {
             Input::Key(key) => {
+                if key == KeyCode::F3 {
+                    self.physical_keys.remove(&key);
+                    if self.debug_key(key, KeyAction::Release) {
+                        return;
+                    }
+                }
                 if let Err(error) = self.mapped_key_event(key, false, false) {
                     log::warn!("Horizon touch controls: {error}");
                 }
             }
             Input::Mouse(button) => {
                 if let Err(error) = self.mouse_mapping(button, false, Source::Keyboard) {
+                    log::warn!("Horizon touch controls: {error}");
+                }
+            }
+            Input::GuiClose => {
+                if let Err(error) = self.mapped_key_event(KeyCode::Escape, false, false) {
                     log::warn!("Horizon touch controls: {error}");
                 }
             }
@@ -81,6 +119,12 @@ impl Game<'_> {
         }
         match input {
             Input::Key(key) => {
+                if key == KeyCode::F3 {
+                    self.physical_keys.insert(key);
+                    if self.debug_key(key, KeyAction::Press) {
+                        return;
+                    }
+                }
                 if let Err(error) = self.mapped_key_event(key, true, false) {
                     log::warn!("Horizon touch controls: {error}");
                 }
@@ -90,19 +134,27 @@ impl Game<'_> {
                     log::warn!("Horizon touch controls: {error}");
                 }
             }
+            Input::GuiClose => {
+                if self.screen == Screen::Playing {
+                    self.close_container();
+                    self.capture(true);
+                } else if let Err(error) = self.mapped_key_event(KeyCode::Escape, true, false) {
+                    log::warn!("Horizon touch controls: {error}");
+                }
+            }
         }
     }
 }
 
-fn buttons(width: f32, height: f32) -> [Button; 11] {
+fn buttons(width: f32, height: f32) -> Vec<Button> {
     let size = 38.0;
     let dpad_left = 14.0;
     // Keep the bottom row clear of Android's gesture edge.
     let dpad_top = height - 136.0;
     let right = width - size - 14.0;
     let left_of_right = right - size - 8.0;
-    let top_start = (width - (size * 3.0 + 8.0 * 2.0)) / 2.0;
-    [
+    let top_start = (width - (size * 4.0 + 8.0 * 3.0)) / 2.0;
+    vec![
         Button {
             input: Input::Key(KeyCode::KeyW),
             x: dpad_left + size + 8.0,
@@ -146,6 +198,13 @@ fn buttons(width: f32, height: f32) -> [Button; 11] {
             label: "HIT",
         },
         Button {
+            input: Input::Key(KeyCode::Space),
+            x: right,
+            y: height - 150.0,
+            size,
+            label: "JUMP",
+        },
+        Button {
             input: Input::Mouse(MouseButton::Right),
             x: left_of_right,
             y: height - 104.0,
@@ -180,6 +239,13 @@ fn buttons(width: f32, height: f32) -> [Button; 11] {
             size,
             label: "F5",
         },
+        Button {
+            input: Input::Key(KeyCode::KeyT),
+            x: top_start + (size + 8.0) * 3.0,
+            y: 14.0,
+            size,
+            label: "CHAT",
+        },
     ]
 }
 
@@ -211,9 +277,13 @@ pub(super) fn handle(game: &mut Game<'_>, id: u64, phase: TouchPhase, x: f64, y:
         let Some((width, height)) = size else {
             return false;
         };
-        let Some(button) = buttons(width, height).into_iter().find(|b| {
-            point.0 >= b.x && point.0 < b.x + b.size && point.1 >= b.y && point.1 < b.y + b.size
-        }) else {
+        let Some(button) = game
+            .touch_controls_buttons(width, height)
+            .into_iter()
+            .find(|b| {
+                point.0 >= b.x && point.0 < b.x + b.size && point.1 >= b.y && point.1 < b.y + b.size
+            })
+        else {
             return false;
         };
         game.touch_controls.active.insert(id, button.input);
@@ -242,7 +312,7 @@ pub(super) fn draw(game: &mut Game<'_>, batch: &mut HudBatch) {
         return;
     }
     let atlas = &game.gui.atlas;
-    for button in buttons(batch.width, batch.height) {
+    for button in game.touch_controls_buttons(batch.width, batch.height) {
         let pressed = game
             .touch_controls
             .active
