@@ -141,7 +141,7 @@ jobs:
           - Linux x86_64 native Rust client asset: horizon-client-linux-x86_64
           - Linux x86_64 resource preparer asset: horizon-prepare-linux-x86_64
 
-          Download the matching release's source archive too. It supplies `research-lock.json` and the exporter sources required by `horizon-prepare`. The README has the exact preparation and launch commands. Bring your own licensed Minecraft Java Edition 26.3 installation; game files are not included.
+          Download the matching release's source archive too. It supplies research-lock.json and the exporter sources required by `horizon-prepare`. The README has the exact preparation and launch commands. Bring your own licensed Minecraft Java Edition 26.3 installation; game files are not included.
 
           This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
           EOF
