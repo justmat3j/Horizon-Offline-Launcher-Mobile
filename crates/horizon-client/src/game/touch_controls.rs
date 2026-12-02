@@ -34,6 +34,11 @@ pub(super) struct TouchControls {
     active: HashMap<u64, Input>,
 }
 
+/// Convert window-pixel input to the GUI coordinates of the capped render surface.
+pub(super) fn logical_position(game: &Game<'_>, x: f64, y: f64) -> Option<(f32, f32)> {
+    game.pointer_gui_position(x, y)
+}
+
 impl Game<'_> {
     fn touch_controls_gui_open(&self) -> bool {
         matches!(
@@ -263,12 +268,9 @@ pub(super) fn handle(game: &mut Game<'_>, id: u64, phase: TouchPhase, x: f64, y:
         if !game.touch_controls_visible() {
             return false;
         }
-        let scale = game
-            .renderer
-            .as_ref()
-            .map(|r| HudBatch::new([r.config.width, r.config.height]).scale)
-            .unwrap_or(1.0);
-        let point = (x as f32 / scale, y as f32 / scale);
+        let Some(point) = logical_position(game, x, y) else {
+            return false;
+        };
         let size = game
             .renderer
             .as_ref()

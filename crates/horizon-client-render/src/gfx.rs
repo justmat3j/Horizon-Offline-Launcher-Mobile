@@ -2012,7 +2012,9 @@ fn platform_render_size(width: u32, height: u32) -> [u32; 2] {
     } else {
         (1080.0, 1920.0)
     };
-    let scale = (max_width / width as f64).min(max_height / height as f64).min(1.0);
+    let scale = (max_width / width as f64)
+        .min(max_height / height as f64)
+        .min(1.0);
     [
         ((width as f64 * scale).floor() as u32).max(1),
         ((height as f64 * scale).floor() as u32).max(1),

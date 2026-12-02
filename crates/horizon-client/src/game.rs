@@ -17190,6 +17190,21 @@ impl ApplicationHandler for Game<'_> {
 /// winit's events for a window's game, with any loop: a headless client (#4951) has no
 /// winit loop and calls these from its own.
 impl Game<'_> {
+    pub(super) fn pointer_gui_position(&self, x: f64, y: f64) -> Option<(f32, f32)> {
+        let renderer = self.renderer.as_ref()?;
+        let window = self.window.as_ref()?;
+        let physical = window.inner_size();
+        if physical.width == 0 || physical.height == 0 {
+            return None;
+        }
+        let batch = HudBatch::new([renderer.config.width, renderer.config.height]);
+        Some((
+            (x * f64::from(renderer.config.width) / f64::from(physical.width)) as f32 / batch.scale,
+            (y * f64::from(renderer.config.height) / f64::from(physical.height)) as f32
+                / batch.scale,
+        ))
+    }
+
     /// winit's `window_event`. The control socket and the pad menu call it too, with the
     /// input they make up.
     pub(super) fn handle_window_event(
@@ -17508,9 +17523,8 @@ impl Game<'_> {
             let upgrade = starting.handle.upgrade();
             match &event {
                 WindowEvent::CursorMoved { position, .. } => {
-                    if let Some(r) = &self.renderer {
-                        let b = HudBatch::new([r.config.width, r.config.height]);
-                        self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
+                    if let Some(cursor) = self.pointer_gui_position(position.x, position.y) {
+                        self.cursor = cursor;
                     }
                 }
                 WindowEvent::MouseInput {
@@ -17807,50 +17821,52 @@ impl Game<'_> {
                 WindowEvent::CursorMoved { position, .. } => {
                     if let Some(r) = &self.renderer {
                         let b = HudBatch::new([r.config.width, r.config.height]);
-                        let previous = self.cursor;
-                        self.cursor = (position.x as f32 / b.scale, position.y as f32 / b.scale);
-                        if self.screen_mouse_dragged(previous) {
-                            return Ok(());
-                        }
-                        if self.dialog_open() {
-                            self.dialog_drag();
-                        }
-                        if self.screen == Screen::BlockEditor {
-                            self.block_editor_drag();
-                        }
-                        if self.screen == Screen::Advancements {
-                            self.advancements_drag();
-                        }
-                        if self.screen == Screen::Stats {
-                            self.stats_drag();
-                        }
-                        if self.screen == Screen::DebugOptions {
-                            self.debug_options_drag();
-                        }
-                        if self.screen == Screen::HudEditor {
-                            self.hud_editor_drag();
-                        }
-                        if self.screen == Screen::WorldOptions {
-                            self.world_options_drag();
-                        }
-                        if self.screen == Screen::Creative {
-                            let (_, oy) = Self::creative_origin(&b);
-                            self.creative_screen.drag_scrollbar(self.cursor.1 - oy);
-                        }
-                        if self.screen == Screen::Inventory {
-                            self.station_drag();
-                            self.recipe_book_drag();
-                        }
-                        if matches!(self.screen, Screen::Inventory | Screen::Creative) {
-                            self.inventory_drag_move();
-                        }
-                        if let Some(title) = &mut self.title {
-                            title.drag(self.cursor, (b.width, b.height));
-                            title.drag_field(&self.gui.atlas, self.cursor.0);
-                        }
-                        if self.dragging && self.screen == Screen::Options {
-                            let _ = b;
-                            self.options_drag()?;
+                        if let Some(cursor) = self.pointer_gui_position(position.x, position.y) {
+                            let previous = self.cursor;
+                            self.cursor = cursor;
+                            if self.screen_mouse_dragged(previous) {
+                                return Ok(());
+                            }
+                            if self.dialog_open() {
+                                self.dialog_drag();
+                            }
+                            if self.screen == Screen::BlockEditor {
+                                self.block_editor_drag();
+                            }
+                            if self.screen == Screen::Advancements {
+                                self.advancements_drag();
+                            }
+                            if self.screen == Screen::Stats {
+                                self.stats_drag();
+                            }
+                            if self.screen == Screen::DebugOptions {
+                                self.debug_options_drag();
+                            }
+                            if self.screen == Screen::HudEditor {
+                                self.hud_editor_drag();
+                            }
+                            if self.screen == Screen::WorldOptions {
+                                self.world_options_drag();
+                            }
+                            if self.screen == Screen::Creative {
+                                let (_, oy) = Self::creative_origin(&b);
+                                self.creative_screen.drag_scrollbar(self.cursor.1 - oy);
+                            }
+                            if self.screen == Screen::Inventory {
+                                self.station_drag();
+                                self.recipe_book_drag();
+                            }
+                            if matches!(self.screen, Screen::Inventory | Screen::Creative) {
+                                self.inventory_drag_move();
+                            }
+                            if let Some(title) = &mut self.title {
+                                title.drag(self.cursor, (b.width, b.height));
+                                title.drag_field(&self.gui.atlas, self.cursor.0);
+                            }
+                            if self.dragging && self.screen == Screen::Options {
+                                let _ = b;
+                                self.options_drag()?;
+                            }
                         }
                     }
                 }
