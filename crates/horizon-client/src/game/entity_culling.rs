@@ -10,6 +10,17 @@ use horizon_core::geometry::{Aabb, Vec3};
 
 const MAX_ENTITY_SECTION_COVERAGE: i64 = 50;
 
+/// Whether this tick should substitute vanilla's NoAI path for a mob whose
+/// geometry did not survive the previous frame's visibility checks.
+pub(super) const fn sleep_occluded_ai(
+    singleplayer: bool,
+    no_ai: bool,
+    vanilla_mob: bool,
+    visible_last_frame: bool,
+) -> bool {
+    singleplayer && !no_ai && vanilla_mob && !visible_last_frame
+}
+
 /// The inclusive range of sections an entity's padded render bounds can touch,
 /// in the layout whose section 0 starts at `bottom_y`. `None` when the bounds
 /// are not finite, hold block coordinates outside `i32`, or span more sections

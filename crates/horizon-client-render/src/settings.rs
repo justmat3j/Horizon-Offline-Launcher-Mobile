@@ -219,8 +219,11 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             fov: 70.0,
-            render_distance: 12,
-            simulation_distance: 12,
+            // A 1080p-class mobile GPU can spend most of its frame budget
+            // shading the full-resolution world. Start Android at the
+            // Performance preset's chunk radii; desktop defaults stay vanilla.
+            render_distance: if cfg!(target_os = "android") { 8 } else { 12 },
+            simulation_distance: if cfg!(target_os = "android") { 6 } else { 12 },
             sensitivity: 0.5,
             master_volume: 1.0,
             volumes: [1.0; 11],

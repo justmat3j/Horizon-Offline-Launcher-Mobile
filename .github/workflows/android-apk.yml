@@ -3,7 +3,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, nightly]
+    branches: [main, nightly, nightly/graphics-rewrite, codex/graphics-rewrite]
     paths:
       - "android/**"
       - "crates/**"

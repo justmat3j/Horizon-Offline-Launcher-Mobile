@@ -1,6 +1,15 @@
 use super::*;
 use horizon_client::voxel_occlusion::Culler;
 
+#[test]
+fn occlusion_sleeps_only_vanilla_singleplayer_ai() {
+    assert!(sleep_occluded_ai(true, false, true, false));
+    assert!(!sleep_occluded_ai(false, false, true, false));
+    assert!(!sleep_occluded_ai(true, true, true, false));
+    assert!(!sleep_occluded_ai(true, false, false, false));
+    assert!(!sleep_occluded_ai(true, false, true, true));
+}
+
 fn vertex(pos: [f32; 3]) -> Vertex {
     Vertex {
         pos,
