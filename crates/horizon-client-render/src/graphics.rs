@@ -809,10 +809,17 @@ impl Default for Graphics {
             pacing: Pacing::Efficient,
             workers: 0,
             overlay: Overlay::Off,
-            resolution_scale: 100,
+            // Lower the world render cost on mobile while retaining the
+            // native-resolution HUD. TAA's balanced upscaler is enabled with
+            // this default below; saved user settings still take precedence.
+            resolution_scale: if cfg!(target_os = "android") { 75 } else { 100 },
             fxaa: false,
-            taa: false,
-            upscaling: Upscaling::Native,
+            taa: cfg!(target_os = "android"),
+            upscaling: if cfg!(target_os = "android") {
+                Upscaling::Balanced
+            } else {
+                Upscaling::Native
+            },
             screenshot_quality: 1,
             frame_generation: FrameGeneration::Off,
             hdr: false,
