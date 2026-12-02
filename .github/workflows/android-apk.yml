@@ -75,12 +75,14 @@ jobs:
         run: bash tools/ci/apt_install.sh libasound2-dev libudev-dev pkg-config
 
       - name: Build native Rust Minecraft client
-        run: cargo build --release --locked --package horizon-client --bin horizon-client
+        run: cargo build --release --locked --package horizon-client --bin horizon-client --package horizon-prepare --bin horizon-prepare
 
       - uses: actions/upload-artifact@v4
         with:
-          name: horizon-native-client-linux-x86_64-${{ github.sha }}
-          path: target/release/horizon-client
+          name: horizon-linux-binaries-${{ github.sha }}
+          path: |
+            target/release/horizon-client
+            target/release/horizon-prepare
           if-no-files-found: error
           retention-days: 30
 
@@ -105,7 +107,7 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
-          name: horizon-native-client-linux-x86_64-${{ github.sha }}
+          name: horizon-linux-binaries-${{ github.sha }}
           path: dist/linux
 
       - name: Select next APK version
@@ -137,19 +139,20 @@ jobs:
           ### Downloads
           - Android: installable APK, `horizon-android-$VERSION.apk`.
           - Linux x86_64: native Rust client, `horizon-client-linux-x86_64`.
+          - Linux x86_64: resource preparer, `horizon-prepare-linux-x86_64`.
 
-          ### Running the native Linux client
-          The client implements Minecraft Java Edition 26.3 gameplay in Rust. It does not convert Mojang's Java JAR to Rust, and Mojang game files are not included. Bring your own licensed Minecraft 26.3 installation and assets. See the repository README for setup steps and launch instructions.
+          Download the matching release's source archive too. It supplies `research-lock.json` and the exporter sources required by `horizon-prepare`. The README has the exact preparation and launch commands. Bring your own licensed Minecraft Java Edition 26.3 installation; game files are not included.
 
           This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
           EOF
           cp dist/linux/horizon-client dist/linux/horizon-client-linux-x86_64
+          cp dist/linux/horizon-prepare dist/linux/horizon-prepare-linux-x86_64
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          chmod +x dist/linux/horizon-client-linux-x86_64
+          chmod +x dist/linux/horizon-client-linux-x86_64 dist/linux/horizon-prepare-linux-x86_64
           gh release create "$VERSION" \
             "dist/android/horizon-android-$VERSION.apk" \
             "dist/linux/horizon-client-linux-x86_64" \
