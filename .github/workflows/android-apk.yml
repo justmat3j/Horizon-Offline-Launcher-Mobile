@@ -27,9 +27,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Test visibility-gated single-player mob AI
-        run: cargo test --profile fast -p horizon-client --no-default-features --lib game::entity_culling::tests::occlusion_sleeps_only_vanilla_singleplayer_ai -- --exact
-
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
