@@ -1,30 +1,51 @@
-# Horizon Mobile Launcher and Native Client
+# Horizon Mobile Launcher and Native Tools
 
 ## What this is
 
-Horizon is a native Rust implementation of Minecraft Java Edition 26.3 gameplay, with an Android launcher. The Linux release binary is built from the `horizon-client` Rust package.
+Horizon includes an Android launcher, a native Rust client for Minecraft Java Edition 26.3 gameplay, and `horizon-prepare`, a Rust tool that imports and prepares game resources from your own Minecraft installation.
 
-This does **not** translate Mojang's Java game JAR into Rust. Mojang's game JAR and assets are not included; use your own licensed Minecraft files. This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
+`horizon-prepare` does not convert Mojang's Java game JAR into Rust. It verifies your game files and prepares the resources used by `horizon-client`. The client is the game runtime. Mojang's game JAR and assets are not included. This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
 
-## Releases
+## Release downloads
 
-Each GitHub Release includes:
+Each release includes:
 
 - `horizon-android-<version>.apk`: installable Android app.
-- `horizon-client-linux-x86_64`: native Linux x86_64 game client.
+- `horizon-client-linux-x86_64`: Linux x86_64 game client.
+- `horizon-prepare-linux-x86_64`: Linux x86_64 resource preparer.
+
+The Linux binaries need the matching release's **Source code (zip)** too. The source archive provides `research-lock.json` and the exporter sources that `horizon-prepare` uses.
 
 ## Run on Android
 
 1. Download the `.apk` file from [Releases](../../releases/latest) and install it on your Android device.
-2. Open the app and import your Minecraft Java Edition 26.3 JAR and Horizon assets from your own game installation.
+2. Open the app and import the Minecraft Java Edition 26.3 JAR and Horizon assets from your own game installation.
 3. Select the imported game and tap **Play**.
 
-## Run the native Linux client
+## Prepare and run on Linux x86_64
 
-1. Download `horizon-client-linux-x86_64` from [Releases](../../releases/latest).
-2. Download the Horizon desktop launcher from [playhorizon.dev](https://playhorizon.dev) and open it.
-3. In the launcher, choose **Import a game build…** and select the downloaded `horizon-client-linux-x86_64` file.
-4. Select the imported build and click **Play**. The launcher prepares the game from your own Minecraft Java Edition 26.3 installation and assets, then starts the Rust client.
+You need a Linux x86_64 desktop, a working graphics driver, Java 25, and your own licensed Minecraft Java Edition 26.3 installation. Launch Minecraft 26.3 once from the official launcher so its client JAR, libraries, and assets exist locally.
 
-The Linux binary is for x86_64 Linux desktops with a working graphics driver and display session. The launcher handles the game paths and startup arguments.
+1. From [Releases](../../releases/latest), download `horizon-prepare-linux-x86_64`, `horizon-client-linux-x86_64`, and the matching **Source code (zip)**. Extract the source archive.
+2. Put both downloaded binaries in the extracted source tree's root, beside `research-lock.json`.
+3. From that directory, prepare the resources. Replace `$HOME/.minecraft` with your official launcher's Minecraft game directory if it is elsewhere:
+
+   ```sh
+   chmod +x horizon-prepare-linux-x86_64 horizon-client-linux-x86_64
+   ./horizon-prepare-linux-x86_64 --prepare --complete --minecraft-dir "$HOME/.minecraft" --root "$PWD"
+   ```
+
+   The preparer verifies the pinned game files and writes the resources to `.local/horizon-client/26.3`. `--complete` also copies sounds from the official launcher's asset store; omit it if you do not need sound files.
+
+4. Start the native client with a separate instance folder for worlds and settings:
+
+   ```sh
+   mkdir -p "$HOME/horizon-instance"
+   ./horizon-client-linux-x86_64 \
+     --resources "$PWD/.local/horizon-client/26.3" \
+     --game-dir "$HOME/horizon-instance" \
+     --home "$HOME/horizon-instance"
+   ```
+
+For authenticated online multiplayer, start the client with a Microsoft session supplied through `--session-stdin`; do not put account tokens on the command line. The launcher's **Play** flow handles that session setup.
 
