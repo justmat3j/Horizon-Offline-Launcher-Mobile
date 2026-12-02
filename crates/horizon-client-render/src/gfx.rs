@@ -2001,6 +2001,23 @@ fn check_layers(adapter: &wgpu::Adapter, layers: u32) -> Result<u32> {
 fn drawable_size(width: u32, height: u32, max: u32) -> bool {
     (1..=max).contains(&width) && (1..=max).contains(&height)
 }
+/// Bound the Android swapchain to 1920x1080 (or 1080x1920 in portrait),
+/// preserving aspect ratio on higher-density phones and tablets.
+fn platform_render_size(width: u32, height: u32) -> [u32; 2] {
+    if !cfg!(target_os = "android") || width == 0 || height == 0 {
+        return [width, height];
+    }
+    let (max_width, max_height) = if width >= height {
+        (1920.0, 1080.0)
+    } else {
+        (1080.0, 1920.0)
+    };
+    let scale = (max_width / width as f64).min(max_height / height as f64).min(1.0);
+    [
+        ((width as f64 * scale).floor() as u32).max(1),
+        ((height as f64 * scale).floor() as u32).max(1),
+    ]
+}
 /// The swapchain format: a non-sRGB target, because vanilla blends and tints in gamma
 /// space, and 8-bit, because wgpu gives `Rgba16Float` the linear `ExtendedSrgb` color
 /// space: the compositor would read these gamma-encoded values as linear light and wash
@@ -2593,13 +2610,14 @@ impl Renderer {
         let info = adapter.get_info();
         crate::graphics::suggest_reduced_far_detail(crate::graphics::lod_capped(&info));
         let size = window.inner_size();
+        let [render_width, render_height] = platform_render_size(size.width, size.height);
         let max_side = device.limits().max_texture_dimension_2d;
         let (config, present_modes, hdr_output) = if let Some(surface) = &surface {
             let mut config = surface
                 .get_default_config(
                     &adapter,
-                    size.width.clamp(1, max_side),
-                    size.height.clamp(1, max_side),
+                    render_width.clamp(1, max_side),
+                    render_height.clamp(1, max_side),
                 )
                 .ok_or("surface has no supported configuration")?;
             let caps = surface.get_capabilities(&adapter);
@@ -2646,8 +2664,8 @@ impl Renderer {
                     | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::COPY_DST,
                 format,
-                width: size.width.clamp(1, max_side),
-                height: size.height.clamp(1, max_side),
+                width: render_width.clamp(1, max_side),
+                height: render_height.clamp(1, max_side),
                 present_mode: wgpu::PresentMode::Immediate,
                 desired_maximum_frame_latency: 2,
                 alpha_mode: wgpu::CompositeAlphaMode::Opaque,
@@ -4926,7 +4944,7 @@ impl Renderer {
             post_effects: None,
             readback: readback::Readback::default(),
             info,
-            suspended: !drawable_size(size.width, size.height, max_side),
+            suspended: !drawable_size(render_width, render_height, max_side),
             acquire_validation_failures: 0,
             surface_unconfigured: false,
             drawn_sections: 0,
@@ -5186,6 +5204,7 @@ impl Renderer {
     /// ([`drawable_size`]) keeps the last one and draws nothing until the next.
     pub fn resize(&mut self, width: u32, height: u32) {
         let max = self.device.limits().max_texture_dimension_2d;
+        let [width, height] = platform_render_size(width, height);
         self.suspended = !drawable_size(width, height, max);
         if self.suspended {
             return;
