@@ -2,6 +2,7 @@
 //! action buttons drawn by the game's HUD and routed through its key mappings.
 use super::{Game, Screen};
 use horizon_client::{
+    debug_keys::KeyAction,
     held::Source,
     hud::{HudBatch, rgba},
 };
@@ -34,8 +35,10 @@ pub(super) struct TouchControls {
 
 impl Game<'_> {
     fn touch_controls_visible(&self) -> bool {
-        self.screen == Screen::Playing
-            && self.title.is_none()
+        matches!(
+            self.screen,
+            Screen::Playing | Screen::Inventory | Screen::Creative | Screen::Paused
+        ) && self.title.is_none()
             && self.player.is_some()
             && !self.options.headless
             && !self.ui.hide_gui
@@ -58,6 +61,12 @@ impl Game<'_> {
         }
         match input {
             Input::Key(key) => {
+                if key == KeyCode::F3 {
+                    self.physical_keys.remove(&key);
+                    if self.debug_key(key, KeyAction::Release) {
+                        return;
+                    }
+                }
                 if let Err(error) = self.mapped_key_event(key, false, false) {
                     log::warn!("Horizon touch controls: {error}");
                 }
@@ -81,6 +90,12 @@ impl Game<'_> {
         }
         match input {
             Input::Key(key) => {
+                if key == KeyCode::F3 {
+                    self.physical_keys.insert(key);
+                    if self.debug_key(key, KeyAction::Press) {
+                        return;
+                    }
+                }
                 if let Err(error) = self.mapped_key_event(key, true, false) {
                     log::warn!("Horizon touch controls: {error}");
                 }
@@ -94,7 +109,7 @@ impl Game<'_> {
     }
 }
 
-fn buttons(width: f32, height: f32) -> [Button; 11] {
+fn buttons(width: f32, height: f32) -> [Button; 12] {
     let size = 38.0;
     let dpad_left = 14.0;
     // Keep the bottom row clear of Android's gesture edge.
@@ -179,6 +194,13 @@ fn buttons(width: f32, height: f32) -> [Button; 11] {
             y: 14.0,
             size,
             label: "F5",
+        },
+        Button {
+            input: Input::Key(KeyCode::KeyT),
+            x: (width - size) / 2.0,
+            y: (height - size) / 2.0,
+            size,
+            label: "CHAT",
         },
     ]
 }
