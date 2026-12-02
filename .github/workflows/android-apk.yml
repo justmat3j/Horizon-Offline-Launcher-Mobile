@@ -122,7 +122,7 @@ jobs:
             version="$major.$minor.$((patch + 1))"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Next Android APK release: $version"
+          echo "Next Horizon release: $version"
 
       - name: Name APK release asset
         env:
@@ -156,6 +156,7 @@ jobs:
           gh release create "$VERSION" \
             "dist/android/horizon-android-$VERSION.apk" \
             "dist/linux/horizon-client-linux-x86_64" \
+            "dist/linux/horizon-prepare-linux-x86_64" \
             --target "$GITHUB_SHA" \
             --title "Horizon $VERSION" \
             --notes-file dist/release-notes.md
