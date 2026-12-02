@@ -62,9 +62,31 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  build-linux-client:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux audio and controller build libraries
+        run: bash tools/ci/apt_install.sh libasound2-dev libudev-dev pkg-config
+
+      - name: Build native Rust Minecraft client
+        run: cargo build --release --locked --package horizon-client --bin horizon-client
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: horizon-native-client-linux-x86_64-${{ github.sha }}
+          path: target/release/horizon-client
+          if-no-files-found: error
+          retention-days: 30
+
   release-apk:
     if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
-    needs: build-apk
+    needs: [build-apk, build-linux-client]
     runs-on: ubuntu-24.04
     concurrency:
       group: android-apk-release
@@ -79,7 +101,12 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: horizon-android-apk-${{ github.sha }}
-          path: dist
+          path: dist/android
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: horizon-native-client-linux-x86_64-${{ github.sha }}
+          path: dist/linux
 
       - name: Select next APK version
         id: version
@@ -98,11 +125,34 @@ jobs:
       - name: Name APK release asset
         env:
           VERSION: ${{ steps.version.outputs.version }}
-        run: cp dist/app-debug.apk "dist/horizon-android-$VERSION.apk"
+        run: cp dist/android/app-debug.apk "dist/android/horizon-android-$VERSION.apk"
 
-      - name: Publish APK GitHub Release
+      - name: Prepare release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cat > dist/release-notes.md <<EOF
+          ## Horizon $VERSION
+
+          ### Downloads
+          - Android: installable APK, `horizon-android-$VERSION.apk`.
+          - Linux x86_64: native Rust client, `horizon-client-linux-x86_64`.
+
+          ### Running the native Linux client
+          The client implements Minecraft Java Edition 26.3 gameplay in Rust. It does not convert Mojang's Java JAR to Rust, and Mojang game files are not included. Bring your own licensed Minecraft 26.3 installation and assets. See the repository README for setup steps and launch instructions.
+
+          This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
+          EOF
+          cp target/release/horizon-client dist/linux/horizon-client-linux-x86_64
+      - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "$VERSION" "dist/horizon-android-$VERSION.apk" --target "$GITHUB_SHA" --title "Horizon Android $VERSION" --notes "Installable Android APK built from commit $GITHUB_SHA."
+          chmod +x dist/linux/horizon-client-linux-x86_64
+          gh release create "$VERSION" \
+            "dist/android/horizon-android-$VERSION.apk" \
+            "dist/linux/horizon-client-linux-x86_64" \
+            --target "$GITHUB_SHA" \
+            --title "Horizon $VERSION" \
+            --notes-file dist/release-notes.md
