@@ -785,7 +785,11 @@ impl Default for Graphics {
             blue_map: crate::bluemap::Settings::default(),
             cave_culling: true,
             gpu_culling: false,
-            entity_culling: EntityCullingMode::Off,
+            entity_culling: if cfg!(target_os = "android") {
+                EntityCullingMode::Asynchronous
+            } else {
+                EntityCullingMode::Off
+            },
             entity_culling_precheck: 64,
             particle_culling: ParticleCullingMode::Off,
             leaf_culling: LeafCullingMode::Off,

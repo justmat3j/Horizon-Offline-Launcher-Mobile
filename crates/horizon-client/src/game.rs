@@ -3368,6 +3368,10 @@ struct Game<'a> {
     gpu_utilization: f64,
     /// The mobs `mob_geometry` drew last frame (`lastEntityRenderStateCount`).
     rendered_mobs: std::cell::Cell<usize>,
+    /// Vanilla mobs whose geometry survived frustum and occlusion culling last frame.
+    /// The integrated single-player tick uses this to sleep AI for entities the
+    /// player could not see. Remote and LAN server ticks never consult it.
+    render_visible_mob_ids: RefCell<std::sync::Arc<horizon_client::fast_hash::FxHashSet<u32>>>,
     /// Whether a native mod requested background blur for this frame (`apply_screen_blur`).
     screen_blur_requested: std::cell::Cell<bool>,
     /// `ServerChunkCache.lastSpawnState` of each level: its spawnable chunks
@@ -19468,6 +19472,7 @@ impl<'a> Game<'a> {
             debug_refresh: Default::default(),
             gpu_utilization: 0.0,
             rendered_mobs: Default::default(),
+            render_visible_mob_ids: Default::default(),
             screen_blur_requested: Default::default(),
             spawn_counts: HashMap::new(),
             pause_menu: true,
