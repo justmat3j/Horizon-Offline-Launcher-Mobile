@@ -17064,6 +17064,24 @@ fn autosave_interval(rate: f32) -> i64 {
 impl ApplicationHandler for Game<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.window.is_some() {
+            // Android can destroy the native window surface while the app is
+            // backgrounded (for example when the screen is turned off) while
+            // keeping the winit Window alive. Reattach the renderer surface
+            // when the activity resumes instead of reusing the stale one.
+            #[cfg(target_os = "android")]
+            {
+                if let Some(renderer) = &mut self.renderer {
+                    renderer.release_surface();
+                    if let Err(error) = renderer.recreate_surface() {
+                        log::warn!(
+                            "Horizon: could not restore the Android render surface: {error}"
+                        );
+                    }
+                }
+                if let Some(window) = &self.window {
+                    window.request_redraw();
+                }
+            }
             return;
         }
         debug_keys::warm_debug_cpu();
