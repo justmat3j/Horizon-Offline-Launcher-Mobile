@@ -1,5 +1,8 @@
 # Hydrogen
 
+> # IMPORTANT
+> This project **is not** affiliated in anyway with Microsoft, Mojang Studios or Xbox Game Studios
+
 ## What this is
 
 Hydrogen includes an Android launcher, a native Rust client for Minecraft Java Edition 26.3 gameplay, and `hydrogen-prepare`, a Rust tool that imports and prepares game resources from your own Minecraft installation.
