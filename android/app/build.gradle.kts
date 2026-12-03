@@ -8,7 +8,7 @@ android {
     ndkVersion = "27.2.12479018"
 
     defaultConfig {
-        applicationId = "dev.horizon.mobile"
+        applicationId = "justmat3j.hydrogen.mc"
         minSdk = 26
         targetSdk = 35
         versionCode = 1
