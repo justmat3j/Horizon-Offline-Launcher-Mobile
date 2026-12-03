@@ -340,7 +340,7 @@ pub(super) fn draw(game: &mut Game<'_>, batch: &mut HudBatch) {
             edge,
         );
         let text_width = HudBatch::text_width(atlas, button.label);
-        let text_x = button.x + (button.size - text_width) / 2.0;
+        let text_x = button.x + (button.width - text_width) / 2.0;
         let text_y = button.y + (button.height - 8.0) / 2.0;
         batch.text(atlas, button.label, text_x, text_y, u32::MAX, true);
     }
