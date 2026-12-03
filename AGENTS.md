@@ -1,14 +1,13 @@
 # Hydrogen: a map for agents
 
 Hydrogen is the main repository at [justmat3j/hydrogen](https://github.com/justmat3j/hydrogen). It contains an
-Android app, a native Rust client for Minecraft: Java Edition 26.3, and `horizon-prepare`, which prepares game
+Android app, a native Rust client for Minecraft: Java Edition 26.3, and `hydrogen-prepare`, which prepares game
 resources from a player's own Minecraft installation. The Android app packages the Rust client; Linux releases
 also provide the native client and resource preparer. Mojang's game JAR and assets are never distributed here.
 This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
 
-The repository also contains the Horizon launcher, server, libraries, tools and documentation. These components
-share the Horizon codebase. The `launcher/` workspace keeps its own product name and CLI
-(`horizon-launcher`).
+The repository also contains a desktop launcher, server, libraries, tools and documentation. Their internal crate,
+CLI and resource identifiers retain historical `horizon-` names where they are part of existing interfaces.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) once; this page is the repository map. Feature → files → harness for the
 most-changed areas: [docs/architecture.md](docs/architecture.md).
@@ -20,16 +19,15 @@ most-changed areas: [docs/architecture.md](docs/architecture.md).
   binaries and publishes versioned releases from `main` or on manual dispatch.
 - Android currently targets `arm64-v8a` with Android platform 26; the workflow uses Android 35 build tools and
   NDK 27.2.12479018. Keep native-library packaging, Gradle configuration and Rust target settings aligned.
-- Linux release assets are `horizon-client-linux-x86_64` and `horizon-prepare-linux-x86_64`. The source archive
+- Linux release assets are `hydrogen-client-linux-x86_64` and `hydrogen-prepare-linux-x86_64`. The source archive
   accompanies them because the preparer needs `research-lock.json` and exporter sources.
 - The README's Linux path requires Java 25 and the player's own Minecraft Java Edition 26.3 installation. The
   preparer verifies and exports the needed resources; it does not translate Mojang's Java game JAR into Rust.
 - The pinned Minecraft version and file checksums live in `research-lock.json`. Never commit Mojang files,
   decompiled sources or prepared resources (`.local/`).
 
-The launcher and game retain their established Horizon names in package names, binaries and UI. Describe the
-repository as Hydrogen in repo-level docs; preserve those component names where changing them would break users,
-release assets or tooling.
+Use Hydrogen in player-facing names, app metadata and release assets. Keep existing crate/package IDs and local
+resource directory names as implementation identifiers unless a change includes their full migration.
 
 ## Rules that bite
 
@@ -43,7 +41,7 @@ release assets or tooling.
   launcher, `HORIZON_LAUNCHER_TRASH`, `HORIZON_LAUNCHER_CLIPBOARD` and `HORIZON_LAUNCHER_DESKTOP` pointing into the scratch home. Never write to
   `~/.local/share/{applications,horizon,horizon-launcher}` or `~/.local/bin`.
 - Everything players run is Rust. Python/Java only for dev tools and harness drivers in `tools/`.
-- Horizon-only features follow [docs/design-system.md](docs/design-system.md) and are off by default where
+- Hydrogen-only features follow [docs/design-system.md](docs/design-system.md) and are off by default where
   they would change the vanilla look.
 - Small PRs (< ~500 lines). Labels: `feature` (players get something new), `skip-release` (they see no
   change), none for a fix. Agents never add `release-now`: the maintainer decides it. Merges ship in batches of 5, or after
@@ -135,7 +133,7 @@ python3 tools/agent_control_e2e.py         # horizon-ctl / MCP end to end
   records with `tools/parity.py --changed-files paths.txt --list`; historical counts are not a guarantee.
 - Rust integration tests: `crates/horizon-client/tests/` (`lan_bot.rs`, `generation_saves.rs`, `streaming_meshes.rs`).
 - Linux needs `libasound2-dev libudev-dev`; `--no-default-features` drops audio, controllers, `discord`, `friends` and `heartbeat` (the server build).
-- Run and drive the game (starts the `horizon-client` beside `horizon-ctl`; other arguments go to the game):
+- Run and drive the game (starts the locally built `horizon-client` beside `horizon-ctl`; release downloads are named `hydrogen-client`; other arguments go to the game):
   `target/fast/horizon-ctl --socket $PWD/ctl.sock launch --world W --creative --offscreen --wait --resources $PWD/.local/horizon-client/26.3`,
   then `horizon-ctl --socket … state|keys|turn|command|screenshot|quit`
   ([docs/horizon-ctl-commands.md](docs/horizon-ctl-commands.md)).
@@ -154,7 +152,7 @@ python3 tools/agent_control_e2e.py         # horizon-ctl / MCP end to end
 - Mirror vanilla's `Math` calls with `horizon_core::jmath`, and vanilla's RNG with `horizon_core::random`:
   random draws must happen in vanilla's order.
 
-## horizon-client: where things live
+## Game client: where things live
 
 `L:` = lib (`crates/horizon-client/src/`, or `crates/horizon-client-render/src/` for the modules that crate holds, under
 the same `horizon_client::<module>` paths), `G:` = gameplay (`crates/horizon-client/src/game/`), also in the lib in normal builds.

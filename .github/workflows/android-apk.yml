@@ -1,4 +1,4 @@
-name: Android APK
+name: Hydrogen Android APK
 
 on:
   workflow_dispatch:
@@ -18,12 +18,11 @@ on:
       - "Cargo.lock"
       - ".github/workflows/android-apk.yml"
 
-permissions:
-  contents: read
-
 jobs:
   build-apk:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 
@@ -45,7 +44,7 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked
 
-      - name: Build Horizon native library
+      - name: Build Hydrogen native library
         run: cargo ndk -t arm64-v8a --platform 26 -o android/app/src/main/jniLibs build --package horizon-mobile-native --release
 
       - uses: gradle/actions/setup-gradle@v4
@@ -56,10 +55,116 @@ jobs:
         working-directory: android
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Name APK artifact
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk android/app/build/outputs/apk/debug/hydrogen-android.apk
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: horizon-android-apk-${{ github.sha }}
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: hydrogen-android-apk-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/hydrogen-android.apk
           if-no-files-found: error
           retention-days: 30
+
+  build-linux-client:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Linux audio and controller build libraries
+        run: bash tools/ci/apt_install.sh libasound2-dev libudev-dev pkg-config
+
+      - name: Build native Rust Minecraft client
+        run: cargo build --release --locked --package horizon-client --bin horizon-client --package horizon-prepare --bin horizon-prepare
+
+      - name: Name Linux binaries
+        run: |
+          cp target/release/horizon-client target/release/hydrogen-client
+          cp target/release/horizon-prepare target/release/hydrogen-prepare
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hydrogen-linux-binaries-${{ github.sha }}
+          path: |
+            target/release/hydrogen-client
+            target/release/hydrogen-prepare
+          if-no-files-found: error
+          retention-days: 30
+
+  release-apk:
+    if: ${{ (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}
+    needs: [build-apk, build-linux-client]
+    runs-on: ubuntu-24.04
+    concurrency:
+      group: android-apk-release
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hydrogen-android-apk-${{ github.sha }}
+          path: dist/android
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: hydrogen-linux-binaries-${{ github.sha }}
+          path: dist/linux
+
+      - name: Select next APK version
+        id: version
+        shell: bash
+        run: |
+          latest="$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)"
+          if [[ -z "$latest" ]]; then
+            version="0.1.0"
+          else
+            IFS=. read -r major minor patch <<< "$latest"
+            version="$major.$minor.$((patch + 1))"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Next Hydrogen release: $version"
+
+      - name: Name APK release asset
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: cp dist/android/hydrogen-android.apk "dist/android/hydrogen-android-$VERSION.apk"
+
+      - name: Prepare release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cat > dist/release-notes.md <<EOF
+          ## Hydrogen $VERSION
+
+          ### Downloads
+          - Android installable APK asset: hydrogen-android-$VERSION.apk
+          - Linux x86_64 native Rust client asset: hydrogen-client-linux-x86_64
+          - Linux x86_64 resource preparer asset: hydrogen-prepare-linux-x86_64
+
+          Download the matching release's source archive too. It supplies research-lock.json and the exporter sources required by `hydrogen-prepare`. The README has the exact preparation and launch commands. Bring your own licensed Minecraft Java Edition 26.3 installation; game files are not included.
+
+          This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
+          EOF
+          cp dist/linux/hydrogen-client dist/linux/hydrogen-client-linux-x86_64
+          cp dist/linux/hydrogen-prepare dist/linux/hydrogen-prepare-linux-x86_64
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          chmod +x dist/linux/hydrogen-client-linux-x86_64 dist/linux/hydrogen-prepare-linux-x86_64
+          gh release create "$VERSION" \
+            "dist/android/hydrogen-android-$VERSION.apk" \
+            "dist/linux/hydrogen-client-linux-x86_64" \
+            "dist/linux/hydrogen-prepare-linux-x86_64" \
+            --target "$GITHUB_SHA" \
+            --title "Hydrogen $VERSION" \
+            --notes-file dist/release-notes.md
