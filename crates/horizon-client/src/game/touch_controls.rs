@@ -50,11 +50,11 @@ impl Game<'_> {
 
     fn touch_controls_visible(&self) -> bool {
         (self.screen == Screen::Playing
+            || self.screen == Screen::Chat
             || (self.settings.controller.show_gamepad_in_guis && self.player.is_some()))
             && self.title.is_none()
             && self.player.is_some()
             && !self.options.headless
-            && !self.ui.hide_gui
             && !self.screen_over_playing()
             && self.sleeping.is_none()
             && !self.prompt_open()
@@ -64,14 +64,17 @@ impl Game<'_> {
     }
 
     fn touch_controls_buttons(&self, width: f32, height: f32) -> Vec<Button> {
+        if self.screen == Screen::Chat {
+            return vec![top_button(Input::Key(KeyCode::Escape), width - 54.0, "ESC")];
+        }
         if self.touch_controls_gui_open() {
             return if self.settings.controller.show_gamepad_in_guis {
-                buttons(width, height, false)
+                buttons(width, height, false, false)
             } else {
                 Vec::new()
             };
         }
-        buttons(width, height, true)
+        buttons(width, height, true, self.ui.hide_gui)
     }
 
     fn touch_controls_release(&mut self, input: Input) {
@@ -133,7 +136,19 @@ impl Game<'_> {
     }
 }
 
-fn buttons(width: f32, height: f32, hotbar: bool) -> Vec<Button> {
+fn top_button(input: Input, x: f32, label: &'static str) -> Button {
+    Button {
+        input,
+        x,
+        y: 14.0,
+        width: 40.0,
+        height: 40.0,
+        label,
+        visible: true,
+    }
+}
+
+fn buttons(width: f32, height: f32, hotbar: bool, gui_hidden: bool) -> Vec<Button> {
     let size = 56.0;
     let make = |input, x, y, label| Button {
         input,
@@ -149,7 +164,9 @@ fn buttons(width: f32, height: f32, hotbar: bool) -> Vec<Button> {
     let dpad_top = height - (size * 3.0 + 2.0 * 8.0 + 36.0);
     let right = width - size - 14.0;
     let left_of_right = right - size - 8.0;
-    let top_start = (width - (size * 4.0 + 8.0 * 3.0)) / 2.0;
+    let top_size = 40.0;
+    let top_gap = 6.0;
+    let top_start = (width - (top_size * 4.0 + top_gap * 3.0)) / 2.0;
     let mut result = vec![
         make(
             Input::Key(KeyCode::KeyW),
@@ -199,20 +216,27 @@ fn buttons(width: f32, height: f32, hotbar: bool) -> Vec<Button> {
             height - size - 38.0,
             "USE",
         ),
-        make(Input::Key(KeyCode::KeyE), width - size - 14.0, 14.0, "INV"),
-        make(Input::Key(KeyCode::Escape), top_start, 14.0, "MENU"),
-        make(Input::Key(KeyCode::F3), top_start + size + 8.0, 14.0, "F3"),
-        make(
+        top_button(Input::Key(KeyCode::KeyE), width - top_size - 14.0, "INV"),
+        top_button(Input::Key(KeyCode::Escape), top_start, "MENU"),
+        top_button(
+            Input::Key(KeyCode::F3),
+            top_start + top_size + top_gap,
+            "F3",
+        ),
+        top_button(
             Input::Key(KeyCode::F5),
-            top_start + (size + 8.0) * 2.0,
-            14.0,
+            top_start + (top_size + top_gap) * 2.0,
             "F5",
         ),
-        make(
+        top_button(
             Input::Key(KeyCode::KeyT),
-            top_start + (size + 8.0) * 3.0,
-            14.0,
+            top_start + (top_size + top_gap) * 3.0,
             "CHAT",
+        ),
+        top_button(
+            Input::Key(KeyCode::F1),
+            14.0,
+            if gui_hidden { "SHOW" } else { "HIDE" },
         ),
     ];
     if hotbar {
