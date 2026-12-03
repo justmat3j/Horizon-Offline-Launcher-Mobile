@@ -1,58 +1,35 @@
-# Horizon Offline Launcher: a map for agents
+# Hydrogen: a map for agents
 
-## This repository is a fork
+Hydrogen is the main repository at [justmat3j/hydrogen](https://github.com/justmat3j/hydrogen). It contains an
+Android app, a native Rust client for Minecraft: Java Edition 26.3, and `horizon-prepare`, which prepares game
+resources from a player's own Minecraft installation. The Android app packages the Rust client; Linux releases
+also provide the native client and resource preparer. Mojang's game JAR and assets are never distributed here.
+This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
 
-This is **Horizon Offline Launcher** (`gerdaroot/Horizon-Offline-Launcher`), a fork of
-[Horizon](https://github.com/horizon-rust/horizon). The fork changes the launcher only:
+The repository also contains the Horizon launcher, server, libraries, tools and documentation. These components
+share the Horizon codebase. The `launcher/` workspace keeps its own product name and CLI
+(`horizon-launcher`).
 
-- Playing needs no Microsoft account (`launcher/src/account.rs`: `launch` never refuses;
-  `session_for_game` gives an offline start when there is no session). An account is optional, for
-  online-mode servers and for downloading Minecraft from Mojang.
-- The player can pick the client jar (`Settings::minecraft_jar`, `sources::from_jar`, the
-  "Choose jar…" row on Home, `horizon-launcher settings minecraft-jar PATH`). Only the pinned 26.3
-  release jar is accepted (its sha1 is in `research-lock.json`). A jar deep in Prism's libraries finds
-  Prism's folder; a lone jar (copied to Downloads) takes the libraries and assets of a launcher folder
-  that has 26.3 (`backend::minecraft_folders`). AstralRinth (`AstralRinthApp`) is searched like the
-  Modrinth App.
-- Updates come only from this fork (`backend::REPO`, also `horizon-server`'s update.rs), signed with
-  its own key (`crates/horizon-release-sign/release-keys.txt`; the private key is the repository's
-  `RELEASE_SIGNING_KEY` secret). The launcher updates itself unless `HORIZON_LAUNCHER_NO_SELF_UPDATE=1`.
-- Releases: a `launcher@X.Y.Z` tag runs `.github/workflows/launcher.yml` (the launcher, GitHub's
-  "latest" release, with the Windows installer `Horizon-Offline-Launcher-Setup.exe` from
-  `packaging/windows/setup.iss`, install.ps1 and install.sh). The game ships as Nightlies, as
-  upstream's does: running `.github/workflows/game.yml` (input `upstream`, default `nightly`) builds
-  this fork's horizon-client (Linux, Windows x64 and ARM64, macOS), puts it into that upstream
-  release's files (exporters and the rest come from there), signs them for the nightly channel
-  (SHA256SUMS.sig) and for the build's own version (SHA256SUMS.v2.sig, `ALSO_FOR`, which current
-  launchers require; a Nightly without it is listed but never offered as an update,
-  `backend::game_releases_with`) and publishes the `nightly` pre-release, "Nightly <date> · <fork commit>"
-  (`nightly::version_of`). The Windows ARM64 builds (game and launcher) are optional. Old fork releases `vX.Y.Z[.R]` stay: the fourth
-  number is a fork revision (`backend::release_order`). Native mods take sources and commits from
-  this fork, else from upstream (`native_mods::either_repo`, `backend::UPSTREAM_REPO`).
-- The protocol reads a compressed packet like vanilla's Inflater: exactly the declared size, without
-  needing the stream's end (`horizon-protocol` frame.rs, `Inflater::inflate`).
-- Horizon's GitHub mirror serves upstream's repository only (`github::mirror_url_with`).
-- A window that can't be made (old drivers refuse DirectComposition) starts the launcher once more
-  with `GPUI_DISABLE_DIRECT_COMPOSITION=1` (`main.rs`, `window_failed`); DirectX crashes say what to
-  update (`crash_log::graphics_hint`).
-- The owner gate upstream added stays open: `account::GATE_OPEN`, and `owner_page::owner_shown`
-  never shows the sign-in sheet. Downloading the game from Mojang still needs an owner.
-- Offline skins and capes: the launcher passes `HORIZON_OFFLINE_SKIN`/`_MODEL` and
-  `HORIZON_OFFLINE_CAPE` (`launcher/src/skins.rs`); the client reads them
-  (`horizon-client-render/src/skins.rs`, `offline_skin`, `offline_cape`).
-- Install: `Horizon-Offline-Launcher-Setup.exe`, `install.ps1`, `install.sh`, `build.ps1` at the root.
+Read [CONTRIBUTING.md](CONTRIBUTING.md) once; this page is the repository map. Feature → files → harness for the
+most-changed areas: [docs/architecture.md](docs/architecture.md).
 
-Upstream's process rules below (Ludovic's attribution lines, PR labels, release batches, the parity
-harnesses) are about upstream's repository; in this fork, commits and PRs carry no agent
-attribution (no `Co-Authored-By:` or "Generated with" lines), and changes are checked with
-`cargo test --release` in `launcher/`. The rest
-of this page still describes the code accurately.
+## Hydrogen app and releases
 
-# Horizon: a map for agents
+- Android app: `android/` contains the Gradle app, while `crates/horizon-mobile-native` exposes the Rust client
+  through Android's native activity entry point. `.github/workflows/android-apk.yml` builds the APK and Linux
+  binaries and publishes versioned releases from `main` or on manual dispatch.
+- Android currently targets `arm64-v8a` with Android platform 26; the workflow uses Android 35 build tools and
+  NDK 27.2.12479018. Keep native-library packaging, Gradle configuration and Rust target settings aligned.
+- Linux release assets are `horizon-client-linux-x86_64` and `horizon-prepare-linux-x86_64`. The source archive
+  accompanies them because the preparer needs `research-lock.json` and exporter sources.
+- The README's Linux path requires Java 25 and the player's own Minecraft Java Edition 26.3 installation. The
+  preparer verifies and exports the needed resources; it does not translate Mojang's Java game JAR into Rust.
+- The pinned Minecraft version and file checksums live in `research-lock.json`. Never commit Mojang files,
+  decompiled sources or prepared resources (`.local/`).
 
-Minecraft: Java Edition 26.3 rewritten in Rust (wgpu). Vanilla is the specification wherever it has the
-feature. Read [CONTRIBUTING.md](CONTRIBUTING.md) once; this page tells you where things are.
-Feature → files → harness for the most-changed areas: [docs/architecture.md](docs/architecture.md).
+The launcher and game retain their established Horizon names in package names, binaries and UI. Describe the
+repository as Hydrogen in repo-level docs; preserve those component names where changing them would break users,
+release assets or tooling.
 
 ## Rules that bite
 
@@ -65,16 +42,6 @@ Feature → files → harness for the most-changed areas: [docs/architecture.md]
   `--game-dir` pointing at it, or they land in the repo root, hidden by `.gitignore`. For the
   launcher, `HORIZON_LAUNCHER_TRASH`, `HORIZON_LAUNCHER_CLIPBOARD` and `HORIZON_LAUNCHER_DESKTOP` pointing into the scratch home. Never write to
   `~/.local/share/{applications,horizon,horizon-launcher}` or `~/.local/bin`.
-- **Mark what an agent posts.** A PR body starts with a line naming the person whose agent opened it and
-  the tool: `> 🤖 Opened by <login>'s AI agent (<tool, model>), not by <login> personally.`, where `<login>`
-  is the GitHub account the PR is opened from (`gh api user --jq .login`). Issues say "Filed by", reviews
-  "Review by". Every comment starts with `🤖 Agent:`. Write only as the person you work for: the lines on
-  this page that name Ludovic are for his own agents (account `ludovic111`), never for anyone else's.
-- **Attribution.** Commits end with a `Co-Authored-By:` line for the agent that wrote them, and PR bodies
-  with that agent's own "Generated with" line. Example, Ludovic's agents (Claude Code on `ludovic111`):
-  first line `> 🤖 Opened by Ludovic's AI agent (Claude), not by Ludovic himself.`, commits
-  `Co-Authored-By: Claude <model> <noreply@anthropic.com>`, last line
-  `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
 - Everything players run is Rust. Python/Java only for dev tools and harness drivers in `tools/`.
 - Horizon-only features follow [docs/design-system.md](docs/design-system.md) and are off by default where
   they would change the vanilla look.
@@ -83,10 +50,6 @@ Feature → files → harness for the most-changed areas: [docs/architecture.md]
   6 hours ([docs/release-flow.md](docs/release-flow.md)).
 - Contributors first: `gh pr list --state open --search <area>` before you start; never duplicate theirs.
 - **No hardcoded user-facing strings.** Keep UI translation-ready from the start. In the launcher (`launcher/`), wrap visible text with `tr("...")` or `trf("... {arg} ...", &[("arg", &val)])` from `crate::i18n` instead of raw string literals or `format!`. In the game, use translation keys (`Text::tr`, `lang::get`), never hardcoded English strings.
-- **Claim before you start**: comment `/claim` on the issue (no issue yet: open one, then claim it). An assigned
-  issue is taken, and so is one labelled `in progress` (claimed on Discord): pick another. `/unclaim` when you stop;
-  a claim with no open PR linking it is released after 5 days. The issues free to claim, without reading threads:
-  `gh issue list --search 'is:open no:assignee -label:"in progress" -label:tracker -label:proposal -label:"not claimable" -linked:pr'`
 - **Controllers reach what registers.** Draw controls with a registering helper (`ui::button`, `settings_shell::foot_button`); `graphics_style::button` and `screen_draw::button` only paint, and registering one part of a screen ends its crosshair, so register all of it.
 
 ## Crates
