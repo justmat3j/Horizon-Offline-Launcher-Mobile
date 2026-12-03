@@ -194,6 +194,10 @@ pub fn rows() -> Vec<(Page, Vec<(&'static str, Vec<Setting>)>)> {
                     "Menus",
                     vec![
                         option(
+                            Opt::PadShowGamepadInGuis,
+                            "Show Gamepad in GUI's: display the touch controls while a menu or other GUI is open.",
+                        ),
+                        option(
                             Opt::PadPointerSpeed,
                             "How fast the stick moves the crosshair in inventories.",
                         ),
@@ -328,6 +332,7 @@ impl Item {
         let c = &s.controller;
         match self {
             Item::Option(Opt::PadEnabled) => Some(c.enabled),
+            Item::Option(Opt::PadShowGamepadInGuis) => Some(c.show_gamepad_in_guis),
             Item::Option(Opt::PadVibration) => Some(c.vibration),
             Item::Option(Opt::PadPlayInBackground) => Some(c.play_in_background),
             Item::Option(Opt::PadAdaptiveTriggers) => Some(c.adaptive_triggers),

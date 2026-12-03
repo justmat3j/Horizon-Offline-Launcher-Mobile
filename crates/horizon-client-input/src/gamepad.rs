@@ -591,6 +591,8 @@ pub struct PadSettings {
     pub keyboard: TextKeyboard,
     /// The gameplay guide: what the buttons do now, in the HUD's corners while the pad plays.
     pub guide_detail: GuideDetail,
+    /// Show Android's on-screen controls over menus and other GUIs.
+    pub show_gamepad_in_guis: bool,
     /// Menu pointer multiplier, scroll lines/second, and repeat times in seconds.
     pub pointer_speed: f32,
     pub scroll_speed: f32,
@@ -618,6 +620,7 @@ impl Default for PadSettings {
             nintendo_letters: cfg!(target_os = "horizon"),
             keyboard: TextKeyboard::Auto,
             guide_detail: GuideDetail::Full,
+            show_gamepad_in_guis: false,
             pointer_speed: 1.0,
             scroll_speed: 12.0,
             repeat_delay: 0.35,
@@ -688,6 +691,7 @@ impl PadSettings {
                 "nintendoLetters" => s.nintendo_letters = flag(s.nintendo_letters),
                 "keyboard" => s.keyboard = TextKeyboard::parse(value),
                 "gameplayGuide" => s.guide_detail = GuideDetail::parse(value),
+                "showGamepadInGuis" => s.show_gamepad_in_guis = flag(s.show_gamepad_in_guis),
                 "pointerSpeed" => s.pointer_speed = bounded(s.pointer_speed, 0.25, 3.0),
                 "scrollSpeed" => s.scroll_speed = bounded(s.scroll_speed, 1.0, 36.0),
                 "repeatDelay" => s.repeat_delay = bounded(s.repeat_delay, 0.1, 1.0),
@@ -745,8 +749,9 @@ impl PadSettings {
             self.keyboard.name(),
         );
         text.push_str(&format!(
-            "gameplayGuide:{}\npointerSpeed:{}\nscrollSpeed:{}\nrepeatDelay:{}\nrepeatInterval:{}\n",
+            "gameplayGuide:{}\nshowGamepadInGuis:{}\npointerSpeed:{}\nscrollSpeed:{}\nrepeatDelay:{}\nrepeatInterval:{}\n",
             self.guide_detail.name(),
+            bool_text(self.show_gamepad_in_guis),
             self.pointer_speed, self.scroll_speed, self.repeat_delay, self.repeat_interval,
         ));
         for (action, button) in &self.bindings {
