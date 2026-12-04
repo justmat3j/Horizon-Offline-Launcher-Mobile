@@ -6,8 +6,9 @@ resources from a player's own Minecraft installation. The Android app packages t
 also provide the native client and resource preparer. Mojang's game JAR and assets are never distributed here.
 This project is not affiliated with Microsoft, Mojang Studios, or Xbox Game Studios.
 
-The repository also contains a desktop launcher, server, libraries, tools and documentation. Their internal crate,
-CLI and resource identifiers retain historical `horizon-` names where they are part of existing interfaces.
+The repository also contains the Horizon launcher, server, libraries, tools and documentation. Their internal crate,
+CLI and resource identifiers retain historical `horizon-` names where they are part of existing interfaces. The
+`launcher/` workspace keeps its own product name and CLI (`horizon-launcher`).
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) once; this page is the repository map. Feature → files → harness for the
 most-changed areas: [docs/architecture.md](docs/architecture.md).
@@ -26,8 +27,9 @@ most-changed areas: [docs/architecture.md](docs/architecture.md).
 - The pinned Minecraft version and file checksums live in `research-lock.json`. Never commit Mojang files,
   decompiled sources or prepared resources (`.local/`).
 
-Use Hydrogen in player-facing names, app metadata and release assets. Keep existing crate/package IDs and local
-resource directory names as implementation identifiers unless a change includes their full migration.
+Use Hydrogen in player-facing names, app metadata and release assets. Keep established Horizon names in package
+IDs, binaries and UI where changing them would break users, release assets or tooling. Preserve crate/package IDs and
+local resource directory names as implementation identifiers unless a change includes their full migration.
 
 ## Rules that bite
 
