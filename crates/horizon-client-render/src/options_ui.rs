@@ -311,6 +311,7 @@ impl Opt {
             Opt::PadGlyphs => "horizon.options.button_glyphs",
             Opt::PadKeyboard => "horizon.options.on_screen_keyboard",
             Opt::PadGameplayGuide => "horizon.options.gameplay_guide",
+            Opt::PadShowGamepadInGuis => "horizon.options.show_gamepad_in_guis",
             Opt::ModelPart(i) => [
                 "options.modelPart.cape",
                 "options.modelPart.jacket",
@@ -838,6 +839,7 @@ impl Opt {
                 gamepad::GuideDetail::Basic => "horizon.options.gameplay_guide.basic",
                 gamepad::GuideDetail::Off => "horizon.options.gameplay_guide.off",
             }),
+            Opt::PadShowGamepadInGuis => on_off(s.controller.show_gamepad_in_guis),
             Opt::PadInvertX => on_off(s.controller.invert_x),
             Opt::PadInvertY => on_off(s.controller.invert_y),
             Opt::PadToggleSneak => tr(if s.controller.toggle_sneak {
@@ -1133,6 +1135,9 @@ impl Opt {
             Opt::ForceUnicode => s.force_unicode = !s.force_unicode,
             Opt::JapaneseGlyphs => s.japanese_glyphs = !s.japanese_glyphs,
             Opt::PadEnabled => s.controller.enabled = !s.controller.enabled,
+            Opt::PadShowGamepadInGuis => {
+                s.controller.show_gamepad_in_guis = !s.controller.show_gamepad_in_guis
+            }
             Opt::PadVibration => s.controller.vibration = !s.controller.vibration,
             Opt::PadPlayInBackground => {
                 s.controller.play_in_background = !s.controller.play_in_background

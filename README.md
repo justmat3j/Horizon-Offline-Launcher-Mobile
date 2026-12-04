@@ -38,4 +38,3 @@ You need a Linux x86_64 desktop, Java 25, and your own licensed Minecraft Java E
    ./hydrogen-prepare-linux-x86_64 --prepare --complete --minecraft-dir "$HOME/.minecraft" --root "$PWD"
    ```
 
-
