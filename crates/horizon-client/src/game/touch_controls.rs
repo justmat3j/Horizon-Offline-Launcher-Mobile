@@ -51,7 +51,7 @@ impl Game<'_> {
     fn touch_controls_visible(&self) -> bool {
         (self.screen == Screen::Playing
             || self.screen == Screen::Chat
-            || (self.settings.controller.show_gamepad_in_guis && self.player.is_some()))
+            || (self.touch_controls_gui_open() && self.player.is_some()))
             && self.title.is_none()
             && self.player.is_some()
             && !self.options.headless
@@ -68,11 +68,7 @@ impl Game<'_> {
             return vec![top_button(Input::Key(KeyCode::Escape), width - 54.0, "ESC")];
         }
         if self.touch_controls_gui_open() {
-            return if self.settings.controller.show_gamepad_in_guis {
-                buttons(width, height, false, false)
-            } else {
-                Vec::new()
-            };
+            return gui_buttons(width, height, self.settings.controller.show_gamepad_in_guis);
         }
         buttons(width, height, true, self.ui.hide_gui)
     }
@@ -146,6 +142,23 @@ fn top_button(input: Input, x: f32, label: &'static str) -> Button {
         label,
         visible: true,
     }
+}
+
+fn gui_buttons(width: f32, height: f32, show_gamepad: bool) -> Vec<Button> {
+    let mut controls = if show_gamepad {
+        let mut controls = buttons(width, height, false, false);
+        if let Some(inventory) = controls
+            .iter_mut()
+            .find(|button| button.input == Input::Key(KeyCode::KeyE))
+        {
+            inventory.x -= 46.0;
+        }
+        controls
+    } else {
+        Vec::new()
+    };
+    controls.push(top_button(Input::Key(KeyCode::Escape), width - 54.0, "ESC"));
+    controls
 }
 
 fn buttons(width: f32, height: f32, hotbar: bool, gui_hidden: bool) -> Vec<Button> {
@@ -367,5 +380,27 @@ pub(super) fn draw(game: &mut Game<'_>, batch: &mut HudBatch) {
         let text_x = button.x + (button.width - text_width) / 2.0;
         let text_y = button.y + (button.height - 8.0) / 2.0;
         batch.text(atlas, button.label, text_x, text_y, u32::MAX, true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gui_controls_always_have_an_escape_button_without_overlapping_inventory() {
+        let escape =
+            |button: &Button| button.input == Input::Key(KeyCode::Escape) && button.label == "ESC";
+        let controls = gui_buttons(800.0, 600.0, false);
+        assert_eq!(controls.len(), 1);
+        assert!(controls.iter().any(escape));
+
+        let controls = gui_buttons(800.0, 600.0, true);
+        let inventory = controls
+            .iter()
+            .find(|button| button.input == Input::Key(KeyCode::KeyE))
+            .unwrap();
+        let escape = controls.iter().find(|button| escape(button)).unwrap();
+        assert!(inventory.x + inventory.width <= escape.x);
     }
 }
